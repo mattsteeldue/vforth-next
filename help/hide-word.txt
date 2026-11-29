@@ -1,0 +1,16 @@
+    HIDE-WORD  -- cccc
+
+Hides the word whose name follows: ' -FIND and WORDS no
+longer find it. The link pointing to it is patched to skip
+it in every vocabulary; its code and name stay in memory,
+and the words already compiled that call it still work.
+
+    : HELPER 2* ;
+    : DOUBLE HELPER ;
+    HIDE-WORD HELPER
+
+A hidden word cannot be FORGETted by name: FORGET an
+earlier word. If cccc is the latest word, IMMEDIATE and
+the like then act on the word before it. Use with care.
+
+Available after NEEDS HIDE-WORD

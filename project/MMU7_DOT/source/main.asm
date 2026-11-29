@@ -5,7 +5,7 @@
 // 
 //  v-Forth 1.8 NextZXOS version 
 //  DOT-command version
-//  build 20261122
+//  build 20261127
 // 
 //  Direct-Threaded version.
 // 
@@ -150,6 +150,21 @@ Core_Free       defl    ORIGIN + $2000 - (Here_Dictionary + 1)
                 DISPLAY "DOT core: ", /D, Core_Free, " bytes free in 8K"
                 ASSERT  Core_Free >= 0
 
+// a parameter from BASIC is copied at Param_From_Basic, Param_Max bytes
+// at most plus the final 0x00 (L2.asm, step 1); the bytes above it, up to
+// $3FFF, are the startup stack from SP = $4000: keep at least 23 for it
+// (CSpect 2026-11-29: 12 bytes used, down to $3FF4). 79 plus the 0x00
+// are the 80 bytes lib/ZAP.f moves to the TIB of a ZAP'd dot-command
+Param_Max       equ     79
+Param_Stack_Room defl   ORIGIN + $2000 - (Param_From_Basic + Param_Max + 1)
+                DISPLAY "DOT startup stack: ", /D, Param_Stack_Room, " bytes"
+                ASSERT  Param_Stack_Room >= 23
+
+// the high core (L3.asm, BACK ... \) is read at $8000 at step 7; NEEDS-W,
+// NEEDS-FN and Rom_Stack follow it, then the user dictionary (DP_origin)
+                DISPLAY "DOT high core: ", /D, Core_High_Len, " bytes at $8000"
+                ASSERT  Rom_Stack < $9000
+
 // now we save the compiled file so we can either run it or debug it
                 SAVENEX OPEN "output/main.nex", ORIGIN
                 SAVENEX CORE 3, 0, 0                                // Next core 3.0.0 required as minimum
@@ -170,6 +185,7 @@ Core_Free       defl    ORIGIN + $2000 - (Here_Dictionary + 1)
 
                 SAVEBIN "output/vforth.1", ORIGIN, $2000
                 SAVEBIN "output/vforth.2", $E000, $2000 ;- save 2000h begin from E000h of RAM to file
+                SAVEBIN "output/vforth.3", Core_High, Core_High_Len  // high core, step 7
 
                 // To run must copy vforth and vforth.bin to /dot directory
                 // then start with 

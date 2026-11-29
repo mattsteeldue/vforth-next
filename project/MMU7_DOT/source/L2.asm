@@ -266,7 +266,6 @@ Cold_Start:     dw      COLD
 
 Tools_vForth_Directory
                 db      "C:/tools/vForth/", $FF
-Filename_Ram7:  db      "C:/dot/vforth.bin",0
 
 Saved_Speed:
                 db      0
@@ -277,7 +276,76 @@ Saved_Layer:
 
 Saved_Basic_Add dw      0
 
-//  ______________________________________________________________________ 
+//  ______________________________________________________________________
+// Routine
+// set LAYER B,C
+// Input: bc'=$0102 for Layer 1,2
+// A standalone dot written by lib/ZAP.f has the byte at Set_Layer+1
+// turned into RET: it never changes video mode (planners/DOT-COMPILER-
+// PLAN.md, D3), at step 8 nor in BASIC, and the exx is still done.
+Set_Layer:
+                exx
+                ld      de, $01D5
+                ld      c, 7
+                ld      a, 1
+                rst     8
+                db      $94
+                ret
+
+//  ______________________________________________________________________
+// Routine, step 7 of ColdRoutine
+// Read from the dot file what follows the 8K loaded by NextZXOS: the heap
+// pages from $20 up to Dot_Heap_End (excluded), 8K each through MMU7,
+// then Dot_Dict_Len bytes at $8000 (the high core, BACK ... \ of L3.asm,
+// and in a ZAP image the user dictionary after it) and Dot_User_Len
+// bytes at Dot_User_Addr (the user area). .vforth carries page $20 and
+// the high core;
+// lib/ZAP.f writes the operands marked Dot_ in the image it saves, at
+// fixed distances from ColdRoutine (ASSERTs below).
+Load_Segments:
+                rst     8
+                db      $8D             // M_GETHANDLE
+                ld      (Dot_Handle+1), a
+                ld      a, $20          // first heap page
+Load_Heap_Loop:
+                nextreg $57, a
+                push    af
+                ld      hl, $E000
+                ld      bc, $2000
+                call    Read_Seg
+                pop     af
+                inc     a
+Dot_Heap_End:   cp      $21             // first page not in the file
+                jr      nz, Load_Heap_Loop
+                nextreg $57, $20
+                ld      hl, $8000
+Dot_Dict_Len:   ld      bc, Core_High_Len
+                call    Read_Seg
+Dot_User_Addr:  ld      hl, 0
+Dot_User_Len:   ld      bc, 0
+                call    Read_Seg
+                ld      a, (Dot_Handle+1)
+                rst     8
+                db      $9B             // F_CLOSE
+                ret
+// read BC bytes at HL, none if BC is 0
+Read_Seg:
+                ld      a, b
+                or      c
+                ret     z
+Dot_Handle:     ld      a, 0            // the handle M_GETHANDLE gave
+                rst     8
+                db      $9D             // F_READ
+                ret
+
+// the distances lib/ZAP.f relies on (ZAP-DOT-...): keep them in step
+                ASSERT  ColdRoutine - Set_Layer     == 73
+                ASSERT  ColdRoutine - Dot_Heap_End  == 40
+                ASSERT  ColdRoutine - Dot_Dict_Len  == 29
+                ASSERT  ColdRoutine - Dot_User_Addr == 23
+                ASSERT  ColdRoutine - Dot_User_Len  == 20
+
+//  ______________________________________________________________________
 WarmRoutine:
 ColdRoutine:
 //  ______________________________________________________________________ 
@@ -291,20 +359,22 @@ ColdRoutine:
 //  ______________________________________________________________________ 
 // 1.
 // Accepts one parameter from Basic as the filename to load
+// at most Param_Max characters: the rest is dropped, since the bytes after
+// them are the startup stack (main.asm, ASSERT on Param_Stack_Room)
                 ld      a, h
                 or      l
                 jr      z, Skip_Parameter
 
                 ld      de, Param_From_Basic
-                ld      bc, 0
+                ld      bc, Param_Max
 Parameter_Loop:
                 ld      a, (hl)           
                 cp      ':'
                 jr      z, End_Parameter
                 cp      $0D
                 jr      z, End_Parameter
-                ldi
-                jr      Parameter_Loop
+                ldi                     // P/V = 0 once BC reaches 0
+                jp      pe, Parameter_Loop
 End_Parameter:  
                 // append 0x00
                 xor     a
@@ -358,9 +428,15 @@ MMU_read_loop:
                 ld      de, $4000
                 call    Backup_Restore_MMU
 
-//  ______________________________________________________________________ 
+//  ______________________________________________________________________
+// 6.
+// Setup MMU for Forth system (set MMU4-MMU6 to $28-$2A and MMU7 to $20)
+                call    Set_forth_MMU
+
+//  ______________________________________________________________________
 // 5.
-// Set current drive/directory
+// Set current drive/directory, after step 6: the path is copied at $8000
+// (page $28), not at $4000, the display of BASIC
 
 //              ld      a, $00
 //              rst     8
@@ -370,24 +446,11 @@ MMU_read_loop:
 
                 call    Set_Cur_Dir
 
-//  ______________________________________________________________________ 
-// 6.
-// Setup MMU for Forth system (set MMU4-MMU6 to $28-$2A and MMU7 to $20)
-                call    Set_forth_MMU
-
-//  ______________________________________________________________________ 
+//  ______________________________________________________________________
 // 7.
-// Get current handle via M_GETHANDLE and load ram
-                rst     8              
-                DEFB    $8d             ; M_GETHANDLE  
-                push    af
-                ld      hl, $E000       ; that now is attached to 8k-page $20
-                ld      bc, $1FFF
-                rst     8              
-                DEFB    $9D             ; f_read
-                pop     af
-                rst     8              
-                DEFB    $9B             ; f_close
+// Get current handle via M_GETHANDLE and load ram: the heap pages and,
+// in a standalone written by lib/ZAP.f, dictionary and user area
+                call    Load_Segments
 
 //  ______________________________________________________________________ 
 // 8.
@@ -423,11 +486,11 @@ MMU_read_loop:
 // set current directory  /tools/vForth
 Set_Cur_Dir:
                 ld      hl, Tools_vForth_Directory
-                ld      de, $4000 // use some temporary safe zone
+                ld      de, $8000 // temporary: page $28, free at startup
                 ld      bc, 17    // length of Tools_vForth_Directory
                 ldir
                 exx
-                ld      hl, $4000 
+                ld      hl, $8000
             //  ld      hl, Tools_vForth_Directory
                 exx
                 ld      de, $01B1
@@ -520,19 +583,6 @@ Get_MMU_status:
                 call    NEXTREG_read
                 ld      (hl), a
                 inc     hl
-                ret
-
-//  ______________________________________________________________________ 
-// Routine
-// set LAYER B,C
-// Input: bc=$0102 for Layer 1,2
-Set_Layer:
-                exx
-                ld      de, $01D5
-                ld      c, 7
-                ld      a, 1
-                rst     8
-                db      $94
                 ret
 
 //  ______________________________________________________________________ 

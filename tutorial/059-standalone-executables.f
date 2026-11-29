@@ -20,10 +20,10 @@
 \ Both were confirmed on CSpect with chomp-chomp on 2026-11-08.
 \
 \ vForth-specific notes:
-\   - "Available only for non dot-version" (vForth manual, sec.2.8): both
-\     words assume the launcher-based vForth18_DOES memory layout. The
-\     dot-command variant (.vforth) cannot use them; tutorial 057 shows the
-\     dot-command route to a standalone NextZXOS program instead.
+\   - Under the dot-command variant (.vforth) the same ZAP writes a third
+\     format: one file that is itself a dot-command (section 7). ZAP" is
+\     for the launcher-based vForth18_DOES only. Tutorial 057 shows the
+\     other dot-command route, writing one by hand.
 \   - NEEDS ZAP (or NEEDS ZAP") must be the LAST thing loaded before ZAP:
 \     the image is the dictionary as it was just before it (section 3).
 \   - ZAP leaves the live session as it found it: it patches a few cells
@@ -263,7 +263,54 @@ CR
 
 
 \ =============================================================================
-\ 7. Further reading
+\ 7. ZAP under .vforth: a dot-command
+\ =============================================================================
+\
+\ Started from .vforth (0 +ORIGIN is $2000 there), ZAP sees the dot-command
+\ variant and writes one file, named after the word, with no extension:
+\
+\   .vforth                         \ from NextBASIC
+\   INCLUDE my-tool.f
+\   NEEDS ZAP
+\   ZAP MY-TOOL                     \ writes MY-TOOL in /tools/vForth
+\
+\ MY-TOOL is a dot-command: copy it to /dot and type  .my-tool  in
+\ NextBASIC, or launch it with its path. Its first 8K are the vForth core,
+\ loaded by NextZXOS at $2000 as any dot; then come the heap pages up to
+\ the one holding HP, the dictionary from $8000 and the user area, which
+\ the startup code of the core reads back from the file itself into the
+\ same pages and addresses: nothing is relocated. The patch of COLD, ERROR
+\ and ABORT, WARNING 0, #67 and #14 are as in sections 3 and 4.
+\
+\ Three differences from the other two formats:
+\   - what follows the name on the command line, up to a colon or ENTER,
+\     is in the TIB when your word starts: it reads it with BL WORD, as it
+\     would from the prompt. With
+\       : HELLO  ." HELLO " BL WORD COUNT TYPE CR ;
+\     .hello WORLD  prints HELLO WORLD;
+\   - it never changes video mode or clears the screen: it prints right
+\     after what is on it, as .ls does after LIST: in NextBASIC. A program
+\     that wants another mode sets it itself;
+\   - BYE goes back to NextBASIC, always, with the memory pages, the CPU
+\     speed and the paging as they were before the dot started.
+\
+\ The file is written in /tools/vForth with no extension, so its name
+\ must not be one of the directories there (demo, lib, inc, help, ...):
+\ FAT does not tell DEMO from demo, and ZAP DEMO stops with a file error.
+\ Give the word another name, defined on top of it:
+\
+\   : FEDORA DEMO ;                 \ demo/Fedora.f defines DEMO
+\   NEEDS ZAP
+\   ZAP FEDORA                      \ writes FEDORA: .fedora in NextBASIC
+\
+\ As for .vforth, the dot works in /tools/vForth: a relative file name
+\ given on its command line is looked for there. The dot holds the whole
+\ of vForth (20K for a small program), and two of them cannot be in
+\ memory at once, nor one inside .vforth: they use the same pages.
+
+
+\ =============================================================================
+\ 8. Further reading
 \ =============================================================================
 \
 \ lib/ZAP.f              ZAP, SAVE-BANK; the patch and the image (ZAP-PATCH,
@@ -281,5 +328,6 @@ CR
 \ There is nothing to test from inside a tutorial: the result of ZAP runs
 \ only after a reboot through its loader. The headless emulator does the
 \ round trip in emu/test_zap_standalone.py (ZAP, then the files loaded as
-\ the loader would) and emu/test_zap_nex.py (ZAP", then the banks loaded
-\ as the .nex loader would).
+\ the loader would), emu/test_zap_nex.py (ZAP", then the banks loaded
+\ as the .nex loader would) and emu/test_zap_dot.py (ZAP under .vforth,
+\ then the dot launched from NextBASIC).

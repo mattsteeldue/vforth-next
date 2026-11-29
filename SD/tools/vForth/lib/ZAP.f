@@ -34,6 +34,18 @@
 \ Error #10 "Wrong array index": SAVE-BANK takes 16, 17, 18 or 19.
 \ Error #67 "defined after NEEDS ZAP": the word to launch would not be
 \ in the image.  Message #67 is reserved here.
+\
+\ Under .vforth (the DOT variant, 0 +ORIGIN is $2000) ZAP cccc writes
+\ instead one file, cccc, a dot-command in the current directory
+\ (/tools/vForth, where .vforth sets it): copy it to /dot, or launch it
+\ with its path.  The file is the 8K core, then the heap pages up to
+\ the one holding HP, the dictionary from $8000 and the user area, the
+\ segments step 7 of the DOT prologue reads (L2.asm, Load_Segments).
+\ The dot never changes video mode: it prints after what is on the
+\ screen, as .ls does after LIST:.  What follows its name on the
+\ command line (up to : or ENTER) is in the TIB when cccc starts, so
+\ BL WORD reads it as from the prompt:   .mdrcat M2.MDR
+\ Plan: planners/DOT-COMPILER-PLAN.md.
 
 MARKER NO-ZAP
 
@@ -42,6 +54,23 @@ NEEDS [']
 BASE @
 
 DECIMAL
+
+\ DOT only: the word to launch, and the word COLD runs first, that puts
+\ the command line in the TIB and runs it.  They follow the marker, so
+\ the DOES image never has them; the DOT image keeps their code, from
+\ ZAP-LIMIT up to ZAP-END, with its DP at ZAP-END, but not their names.
+\ Param_From_Basic is the literal AUTOEXEC opens (L3.asm of the DOT).
+VARIABLE ZAP-XT
+' AUTOEXEC >BODY 12 +           CONSTANT ZAP-PARAM-LIT
+
+: ZAP-ARGS ( -- )
+    ZAP-PARAM-LIT @  TIB @  80 CMOVE
+    0 TIB @ 80 + C!
+    0 >IN !  0 BLK !  0 SOURCE-ID !
+    ZAP-XT @ EXECUTE
+;
+
+HERE                            CONSTANT ZAP-END
 
 VARIABLE LEN
 \ a name is 31 characters at most (WIDTH): the longest suffix fits
@@ -269,6 +298,89 @@ CREATE ZAP-LIVE-CELLS 12 ALLOT
 ;
 
 
+\ ---- DOT variant ----
+
+\ the address n bytes before ColdRoutine, the jp target at 0 +ORIGIN 1+
+\ the DOT prologue fixes these distances with ASSERTs (L2.asm):
+\ 73 Set_Layer, 40 Dot_Heap_End, 29 Dot_Dict_Len,
+\ 23 Dot_User_Addr, 20 Dot_User_Len; each operand is one byte after
+: DOT-AT ( n -- a )
+    0 +ORIGIN 2+ @ SWAP -
+;
+
+
+\ true if the DOT prologue is not the one ZAP knows
+: ?DOT-CORE ( -- f )
+    73 DOT-AT C@ $D9 -          \ exx
+    72 DOT-AT C@ $11 -  OR      \ ld de, $01D5
+    40 DOT-AT C@ $FE -  OR      \ cp n
+    29 DOT-AT C@ $01 -  OR      \ ld bc, nn
+    23 DOT-AT C@ $21 -  OR      \ ld hl, nn
+    20 DOT-AT C@ $01 -  OR      \ ld bc, nn
+    ZAP-PARAM-LIT 2- @ ['] LIT - OR
+;
+
+
+VARIABLE ZAP-FH
+VARIABLE ZAP-W
+VARIABLE ZAP-P
+VARIABLE ZAP-D
+
+
+\ the segment table of the image, to be set after ZAP-IMAGE: heap pages
+\ $20 up to HP, dictionary $8000 (high core first) up to ZAP-END, user
+\ area from R0 @;
+\ Set_Layer returns at once; no command line left from this session
+: DOT-IMAGE ( -- )
+    ZAP-END DP !
+    28 DOT-AT @ ZAP-D !
+    $C9                         72 DOT-AT C!
+    HP @ 13 RSHIFT $21 +        39 DOT-AT C!
+    ZAP-END $8000 -             28 DOT-AT !
+    R0 @                        22 DOT-AT !
+    $E000 R0 @ -                19 DOT-AT !
+    ZAP-PARAM-LIT @ DUP C@ ZAP-P !  0 SWAP C!
+;
+
+
+\ and the table of .vforth back: page $20 and the high core
+: DOT-LIVE ( -- )
+    $11     72 DOT-AT C!
+    $21     39 DOT-AT C!
+    ZAP-D @ 28 DOT-AT !
+    0       22 DOT-AT !
+    0       19 DOT-AT !
+    ZAP-P @ ZAP-PARAM-LIT @ C!
+;
+
+
+\ write n bytes at a, OR the error flag into ZAP-W
+: DOT-WRITE ( a n -- )
+    ZAP-FH @ WRITE  ZAP-W @ OR ZAP-W !
+;
+
+
+\ write the dot-command FN, as step 7 of the prologue reads it back
+\ the patch lasts for the writes alone: no error can be raised meanwhile
+: SAVE-DOT ( xt -- )
+    ZAP-XT !
+    FLUSH
+    ZAP-OPEN ZAP-FH !  .FN
+    0 ZAP-W !
+    WARNING @  0 WARNING !      \ w
+    ['] ZAP-ARGS ZAP-PATCH ZAP-IMAGE DOT-IMAGE
+    0 +ORIGIN PAGE-SIZE DOT-WRITE
+    HP @ 13 RSHIFT 1+ 0 DO
+        I 13 LSHIFT FAR PAGE-SIZE DOT-WRITE
+    LOOP
+    $8000 ZAP-END OVER - DOT-WRITE
+    R0 @ $E000 OVER - DOT-WRITE
+    DOT-LIVE ZAP-LIVE ZAP-UNPATCH
+    WARNING !
+    ZAP-W @ ZAP-FH @ CLOSE-CHECK
+;
+
+
 : ZAP ( -- cccc )
     '                       \ xt
     DUP ZAP-LIMIT U< 0= 67 ?ERROR
@@ -276,6 +388,11 @@ CREATE ZAP-LIVE-CELLS 12 ALLOT
     FN 48 ERASE
     HERE COUNT LEN !        \ a1
     FN LEN @ CMOVE
+    0 +ORIGIN $2000 = IF
+        ?DOT-CORE 14 ?ERROR
+        SAVE-DOT
+        EXIT
+    THEN
     .( SAVE "HEAP" BANK 16 TO ) HEAP-BANKS 15 + . CR
     .( SAVE "CORE" CODE ) ZAP-LIMIT 0 +ORIGIN DUP U. - U. CR
     .( SAVE "USER" CODE ) $E000 R0 @     DUP U. - U. CR

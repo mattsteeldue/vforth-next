@@ -12,6 +12,10 @@ The live session is left as it was: ZAP can be repeated.
 Loader: MERGE "Standard-Loader.bas", put the name in the DATA
 line 7990, GO TO 9999 to save cccc.bas next to the files.
 n SAVE-BANK (16-19) saves a data bank HP never reached.
-Not for the dot-command version. See ZAP" and tutorial 059.
+Under .vforth it writes one file, cccc, a dot-command. Its
+command line is in the TIB when cccc starts (BL WORD reads it);
+it never changes video mode; BYE goes back to NextBASIC. cccc
+must not be a directory of /tools/vForth (DEMO, LIB...): rename
+it,  : FEDORA DEMO ;  ZAP FEDORA . See ZAP" and tutorial 059.
 
 Available after NEEDS ZAP

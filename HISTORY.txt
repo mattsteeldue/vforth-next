@@ -985,3 +985,23 @@ window too. bas2f/f: every file now loads the libraries it uses (PLOT, RND,
 HELP LAYER22 and HELP LAYER23: text printed in these modes comes out
 sideways, each character turned and mirrored; draw there, type and read in
 LAYER12.
+
+
+\ build 20261127
+Core: only the dot-command version (.vforth) changes; the DOES core binary
+is unchanged but for the build date in its banner.
+ZAP now works inside .vforth too: ZAP cccc writes one file, cccc, with no
+extension, which is itself a dot-command (copy it to C:/dot, start it as
+.cccc). Its command line is in the TIB when cccc starts (BL WORD reads it),
+it never changes video mode, and BYE goes back to NextBASIC with pages,
+speed and paging as they were. cccc must not be the name of a directory of
+/tools/vForth (DEMO, LIB...): wrap the word, e.g.  : FEDORA DEMO ;
+Tutorial 059 section 7, HELP ZAP and manual 2.8 and 6.1 describe it.
+The compiling words from BACK to \ (IF ... ?DO) now live at $8000, in the
+third part of the vforth file: the 8K core has 411 bytes free instead of
+40, at the cost of 371 bytes of user dictionary.
+The optional parameter of .vforth is taken up to 79 characters; the rest is
+ignored, since the start-up stack lies above it (measured on CSpect: 12
+bytes used, 351 available).
+HIDE-WORD rewritten: it really hides the word, in every vocabulary (new
+HELP HIDE-WORD). demo/Fedora.f starts its DEMO by itself when included.

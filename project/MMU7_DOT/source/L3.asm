@@ -351,10 +351,11 @@ FInclude_Endif_2:                               // endif
 // if it doesn't then  INCLUDE  inc/cccc.F
 
 // DOT only: the two buffers are not in the 8K core but at the start of
-// main RAM ($8000, page $28 on MMU4 since step 6 of ColdRoutine), just
-// below the first user definition: DP_origin and FENCE_origin (L0.asm)
-// begin at Needs_Buffers_End. NEEDS-F erases NEEDS-W before each use.
-Needs_Buffers   equ     $8000
+// main RAM (page $28 on MMU4 since step 6 of ColdRoutine), after the
+// high core (BACK ... \, below) and just below the first user definition:
+// DP_origin and FENCE_origin (L0.asm) begin above them, at Rom_Stack.
+// NEEDS-F erases NEEDS-W before each use.
+Needs_Buffers   equ     Core_High_End
 // temp filename cccc.f as counted string zero-padded
                 Constant_Def NEEDS_W,  "NEEDS-W",  Needs_Buffers
                                                 // 32 + .f + 0x00 = len 35
@@ -869,6 +870,15 @@ Autoexec_Self:
 //
 // back     --
 //
+
+// DOT only: from BACK down to \ the words are assembled at $8000, the
+// "high core" (planners/DOT-CORE-HIGH-PLAN.md): they compile control
+// structures and are never needed before step 7 of ColdRoutine, which
+// reads them from the file (vforth.3) into page $28 on MMU4. After \
+// the 8K core resumes at Core_Low_Resume.
+Core_Low_Resume defl    $
+                ORG     $8000
+Core_High:
                 Colon_Def BACK, "BACK", is_normal
                 dw      HERE, SUBTRACT, COMMA
                 dw      EXIT
@@ -1057,7 +1067,11 @@ Backslash_Else_1:
 Backslash_Endif_1:
                 dw      EXIT
 
-//  ______________________________________________________________________ 
+Core_High_End:
+Core_High_Len   equ     Core_High_End - Core_High
+                ORG     Core_Low_Resume     // back to the 8K core
+
+//  ______________________________________________________________________
 //
 // blk-fh
                 Variable_Def BLK_FH,   "BLK-FH",   1

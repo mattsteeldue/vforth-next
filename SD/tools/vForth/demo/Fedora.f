@@ -5,7 +5,9 @@
 \ slice with a one-cell-per-column z-buffer (RR).  The arithmetic is
 \ explained step by step in tutorial 065.
 \
-\ Run it with:  DEMO   ( any key returns to the text screen )
+\ INCLUDE runs it at once: DEMO is called at the end of the file, a kind
+\ of autostart.  Run it again with:  DEMO   ( any key returns to the
+\ text screen )
 \
 \ REQUIRES LAYER12.  The widest column reached by FEDORA is X1=317 (see
 \ tutorial 065 sec.6), which only fits inside LAYER12's H-RANGE=512 --
@@ -109,3 +111,5 @@ CREATE RR 642 ALLOT
     KEY DROP
     LAYER12 1 .PAPER CLS
 ;
+
+DEMO
