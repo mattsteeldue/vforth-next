@@ -1,5 +1,5 @@
 File: C:\zx\forth\F18\tools\vForth\!Blocks-64.bin
-Created: Sun Dec 13 21:37:03 2026
+Created: Sun Dec 13 22:45:30 2026
 
 See index at end of file.
 
@@ -13594,8 +13594,8 @@ Scr# 2211
   5 áæ ¡ê áé ¡í Ğ
   6 
   7 
-  8 ( /sfx/zxgames/cybernoid_6.afx
-  9 l˜ ,¹ ,Ú ,û ,,=,^,, ,Á+â++$+E+f+‡+¨+É+ê+Ğ
+  8 ( tutorial/afx/zxgames/cybernoid_4.afx
+  9 íc íh ¬m ì^ «c ëh ªm ê^ ©c éh ¨m è^ §c çh  ¦m Ğ +ê+Ğ
  10 
  11 
  12 
@@ -13604,16 +13604,17 @@ Scr# 2211
  15 
 
 Scr# 2212 
-  0 ( /sfx/zxgames/cybernoid_7.afx
-  1 äü ¤äü ¤õ äî ¤ç äà ¤Ù äà ¤ç äî ¤õ äü  ¤äü ¤õ äî ¤ç ä
+  0 ( tutorial/afx/zxgames/cybernoid_5.afx
+  1 m3 l4 	k5 
+j6 i7 h8 g9 f: e; ä< ã= â> â? ‚‚‚Ğ î ¤ç ä
   2 à Ğ
   3 
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/cybernoid_8.afx
-  9 ï¸ éÑ ¯ê îã ­Ü ìÕ «Î êÇ ©À è¹ ‡Æ†Æ †Æ†Æ†å· …Å…Å…Ğ
+  8 ( tutorial/afx/zxgames/cybernoid_6.afx
+  9 l˜ ,¹ ,Ú ,û ,,=,^,, ,Á+â++$+E+f+‡+¨+É+ê+Ğ
  10 
  11 
  12 
@@ -13622,16 +13623,16 @@ Scr# 2212
  15 
 
 Scr# 2213 
-  0 ( /sfx/zxgames/cybernoid_9.afx
-  1 oH /S /B /] /8 /g /. /q /j /u .d . .Z .‰ -P -“ -Œ -— -† -¡ -|
-  2 ,« ,r ,µ ,® ,¹ ,¨ ,Ã + +Í +” +× +Ğ +Û +Ê +å +À +ï +¶ +ù *ò *ı *
+  0 ( tutorial/afx/zxgames/cybernoid_7.afx
+  1 äü ¤äü ¤õ äî ¤ç äà ¤Ù äà ¤ç äî ¤õ äü  ¤äü ¤õ äî ¤ç ä
+  2 à Ğ  ,µ ,® ,¹ ,¨ ,Ã + +Í +” +× +Ğ +Û +Ê +å +À +ï +¶ +ù *ò *ı *
   3 ì **â **Ø *****)))3)ú )=)6)A)0)K)&)U))_
   4 (X(c(R(m(H(w(>((z(…(t('j'™'`'£'œ'§'–'±'Œ
   5 '»'‚'Å'¾'É'¸'Ó'®'İ'¤'ç'à'ë&ÚĞ
   6 
   7 
-  8 ( /sfx/zxgames/exolon_1.afx
-  9 o   .Õ -ï ,)R'{%ªĞ
+  8 ( tutorial/afx/zxgames/cybernoid_8.afx
+  9 ï¸ éÑ ¯ê îã ­Ü ìÕ «Î êÇ ©À è¹ ‡Æ†Æ †Æ†Æ†å· …Å…Å…Ğ
  10 
  11 
  12 
@@ -13640,16 +13641,16 @@ Scr# 2213
  15 
 
 Scr# 2214 
-  0 ( /sfx/zxgames/exolon_2.afx
-  1 o~/{/’/ª/Ã/Ş.ú.-8-Z,~+¤*Ì)ö	(S'¼&1
-  2 %´$G#í"§!wĞ
-  3 
-  4 
-  5 
+  0 ( tutorial/afx/zxgames/cybernoid_9.afx
+  1 oH /S /B /] /8 /g /. /q /j /u .d . .Z .‰ -P -“ -Œ -— -† -¡ -|
+  2 ,« ,r ,µ ,® ,¹ ,¨ ,Ã + +Í +” +× +Ğ +Û +Ê +å +À +ï +¶ +ù *ò *ı *
+  3 ì **â **Ø *****)))3)ú )=)6)A)0)K)&)U))_
+  4 (X(c(R(m(H(w(>((z(…(t('j'™'`'£'œ'§'–'±'Œ
+  5 '»'‚'Å'¾'É'¸'Ó'®'İ'¤'ç'à'ë&ÚĞ
   6 
   7 
-  8 ( /sfx/zxgames/exolon_3.afx
-  9 m´	’’’’’’’’Ğ
+  8 ( tutorial/afx/zxgames/exolon_1.afx
+  9 o   .Õ -ï ,)R'{%ªĞ
  10 
  11 
  12 
@@ -13658,17 +13659,16 @@ Scr# 2214
  15 
 
 Scr# 2215 
-  0 ( /sfx/zxgames/exolon_4.afx
-  1 m   ,2 
-Ğ
-  2 
+  0 ( tutorial/afx/zxgames/exolon_2.afx
+  1 o~/{/’/ª/Ã/Ş.ú.-8-Z,~+¤*Ì)ö	(S'¼&1
+  2 %´$G#í"§!wĞ
   3 
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/exolon_5.afx
-  9 ã*  ¥- ©2 «5 ¯< ¯? ¯G ®P ®T ­_ ­d ­q ¬ ¬† «– «Ÿ «³ ª¾ ªÕ ªá ©ï
+  8 ( tutorial/afx/zxgames/exolon_3.afx
+  9 m´	’’’’’’’’Ğ ¯G ®P ®T ­_ ­d ­q ¬ ¬† «– «Ÿ «³ ª¾ ªÕ ªá ©ï
  10 ©©¨-¨R¨f§’§ª¦Ş¦ú¦8¥Z¥¤¥Ì¤$¤†£¼£1£p¢´¢G¡˜¡
  11 G¡‘‘‘‘‘‘Ğ
  12 
@@ -13677,8 +13677,9 @@ Scr# 2215
  15 
 
 Scr# 2216 
-  0 ( /sfx/zxgames/exolon_6.afx
-  1 nw /„.w 
+  0 ( tutorial/afx/zxgames/exolon_4.afx
+  1 m   ,2 
+Ğ 
 
 			
 	
@@ -13691,7 +13692,31 @@ Scr# 2216
   5 
   6 
   7 
-  8 ( /sfx/zxgames/exolon_7.afx
+  8 ( tutorial/afx/zxgames/exolon_5.afx
+  9 ã*  ¥- ©2 «5 ¯< ¯? ¯G ®P ®T ­_ ­d ­q ¬ ¬† «– «Ÿ «³ ª¾ ªÕ ªá ©ï
+ 10 ©©¨-¨R¨f§’§ª¦Ş¦ú¦8¥Z¥¤¥Ì¤$¤†£¼£1£p¢´¢G¡˜¡
+ 11 G¡‘‘‘‘‘‘Ğ
+ 12 
+ 13 
+ 14 
+ 15 
+
+Scr# 2217 
+  0 ( tutorial/afx/zxgames/exolon_6.afx
+  1 nw /„.w 
+
+			
+	
+
+
+			
+  2 Ğ ¥? …¥d ¥Ÿ …£( ƒ£? ƒ£d £Ÿ ƒĞ
+  3 
+  4 
+  5 
+  6 
+  7 
+  8 ( tutorial/afx/zxgames/exolon_7.afx
   9 í ­/ ­K ­w « ‹«/ «K ‹«w ‹© ©/ ‰©K ‰©w ‰§ §/ ‡§K ‡§w ‡¥
  10 ¥/ …¥K …¥w ƒ£ £/ ƒ£K ƒ£w Ğ
  11 
@@ -13700,8 +13725,8 @@ Scr# 2216
  14 
  15 
 
-Scr# 2217 
-  0 ( /sfx/zxgames/exolon_8.afx
+Scr# 2218 
+  0 ( tutorial/afx/zxgames/exolon_8.afx
   1 í( ­? ­d ­Ÿ «( ‹«? «d ‹«Ÿ ‹©( ‰©? ©d ‰©Ÿ ‰§( ‡§? §d ‡§Ÿ ‡¥(
   2  …¥? …¥d ¥Ÿ …£( ƒ£? ƒ£d £Ÿ ƒĞ
   3 
@@ -13709,26 +13734,8 @@ Scr# 2217
   5 
   6 
   7 
-  8 ( /sfx/zxgames/fireandice_1.afx
-  9 ê«  ª ªa ªI ª7 ª* ª  Ğ
- 10 
- 11 
- 12 
- 13 
- 14 
- 15 
-
-Scr# 2218 
-  0 ( /sfx/zxgames/fireandice_2.afx
-  1 ìâ  ­¾ ¬ª «™ ¬ˆ «w Ğ
-  2 
-  3 
-  4 
-  5 
-  6 
-  7 
-  8 ( /sfx/zxgames/fireandice_3.afx
-  9 ág  ¡\ ¢‰ ¢m ¢g £\ £‰ ¤m «g «\ «‰ «m ªg ª\ ©‰ ©m ¨g ¨\ ¦‰ ¥m ¥g
+  8 ( tutorial/afx/zxgames/fireandice_1.afx
+  9 ê«  ª ªa ªI ª7 ª* ª  Ğ  «g «\ «‰ «m ªg ª\ ©‰ ©m ¨g ¨\ ¦‰ ¥m ¥g
  10  §\ ¦‰ ¥m ¥g ¥\ Ğ
  11 
  12 
@@ -13737,17 +13744,17 @@ Scr# 2218
  15 
 
 Scr# 2219 
-  0 ( /sfx/zxgames/fireandice_4.afx
-  1 n%ï7 ­€¬è¬Ğ«¸« ªˆª`©H©0¨$i%é  §€¦F¥Ğ
+  0 ( tutorial/afx/zxgames/fireandice_2.afx
+  1 ìâ  ­¾ ¬ª «™ ¬ˆ «w Ğ  ªˆª`©H©0¨$i%é  §€¦F¥Ğ
   2 
   3 
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/fireandice_5.afx
-  9 o-ïÿ oÔî« n…îa ­?­¬ÿ¬ã¬È«®«–«„ªj©U©F¨9¨4Ğ
- 10 
+  8 ( tutorial/afx/zxgames/fireandice_3.afx
+  9 ág  ¡\ ¢‰ ¢m ¢g £\ £‰ ¤m «g «\ «‰ «m ªg ª\ ©‰ ©m ¨g ¨\ ¦‰ ¥m ¥g
+ 10  §\ ¦‰ ¥m ¥g ¥\ Ğ
  11 
  12 
  13 
@@ -13755,15 +13762,33 @@ Scr# 2219
  15 
 
 Scr# 2220 
-  0 ( /sfx/zxgames/fireandice_6.afx
-  1 áÒ  ‘­ ­ ­  „€ª Šª Šª Š   €¨ ˆ¨ Ğ
+  0 ( tutorial/afx/zxgames/fireandice_4.afx
+  1 n%ï7 ­€¬è¬Ğ«¸« ªˆª`©H©0¨$i%é  §€¦F¥Ğ
   2 
   3 
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/licensetokill_1.afx
+  8 ( tutorial/afx/zxgames/fireandice_5.afx
+  9 o-ïÿ oÔî« n…îa ­?­¬ÿ¬ã¬È«®«–«„ªj©U©F¨9¨4Ğ
+ 10  				Ğ
+ 11 
+ 12 
+ 13 
+ 14 
+ 15 
+
+Scr# 2221 
+  0 ( tutorial/afx/zxgames/fireandice_6.afx
+  1 áÒ  ‘­ ­ ­  „€ª Šª Šª Š   €¨ ˆ¨ Ğ  y x x Ğ
+  2 
+  3 
+  4 
+  5 
+  6 
+  7 
+  8 ( tutorial/afx/zxgames/licensetokill_1.afx
   9 a 															
  10 				Ğ
  11 
@@ -13772,8 +13797,8 @@ Scr# 2220
  14 
  15 
 
-Scr# 2221 
-  0 ( /sfx/zxgames/licensetokill_2.afx
+Scr# 2222 
+  0 ( tutorial/afx/zxgames/licensetokill_2.afx
   1    ~ ~ } } { { z z y y x x Ğ
   2 
   3 
@@ -13781,32 +13806,8 @@ Scr# 2221
   5 
   6 
   7 
-  8 ( /sfx/zxgames/licensetokill_3.afx
-  9 oW NMKJIHGFEDC BAAĞ
- 10 
- 11 
- 12 
- 13 
- 14 
- 15 
-
-Scr# 2222 
-  0 ( /sfx/zxgames/licensetokill_4.afx
-  1 n4
-mV
-lx
-kš
-j¼
-iŞ
-Ğ
-  2 
-  3 
-  4 
-  5 
-  6 
-  7 
-  8 ( /sfx/zxgames/megatetris2k_1.afx
-  9 ë`  ©X ¦P £@  ` €€€€€€†¥X £P ¡@  ` €€€€€€…¤X £P ¡@  ` €€€€€€„£X
+  8 ( tutorial/afx/zxgames/licensetokill_3.afx
+  9 oW NMKJIHGFEDC BAAĞ  €€€€€€…¤X £P ¡@  ` €€€€€€„£X
  10 ¢P ¡@  ` €€€€€€ƒ¢X ¡P ¡@  ` €€€€€€‚¡X ¡P ¡@ Ğ
  11 
  12 
@@ -13815,15 +13816,39 @@ Scr# 2222
  15 
 
 Scr# 2223 
-  0 ( /sfx/zxgames/megatetris2k_2.afx
-  1 kp  …‚€€€€€€€‚€€€€€€€€€€€€€€€€€€€€€€€€€€€€€   p €€€€€€€Ğ
+  0 ( tutorial/afx/zxgames/licensetokill_4.afx
+  1 n4
+mV
+lx
+kš
+j¼
+iŞ
+Ğ €€€€€€€€€€€€€€€€€€€€   p €€€€€€€Ğ
   2 
   3 
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/megatetris2k_3.afx
+  8 ( tutorial/afx/zxgames/megatetris2k_1.afx
+  9 ë`  ©X ¦P £@  ` €€€€€€†¥X £P ¡@  ` €€€€€€…¤X £P ¡@  ` €€€€€€„£X
+ 10 ¢P ¡@  ` €€€€€€ƒ¢X ¡P ¡@  ` €€€€€€‚¡X ¡P ¡@ Ğ
+ 11 
+ 12 
+ 13 
+ 14 
+ 15 
+
+Scr# 2224 
+  0 ( tutorial/afx/zxgames/megatetris2k_2.afx
+  1 kp  …‚€€€€€€€‚€€€€€€€€€€€€€€€€€€€€€€€€€€€€€   p €€€€€€€Ğ
+  2  ¢ ©¤ ©¦ ©¨ ©ª ©¬ ©® ©¯ ¨° Ğ
+  3 
+  4 
+  5 
+  6 
+  7 
+  8 ( tutorial/afx/zxgames/megatetris2k_3.afx
   9 ëR  ªS ¥U £^  R €€€€€€†¥S ¢U ¡^  R €€€€€€…¤S ¢U ¡^  R €€€€€€„£S
  10 ¢U ¡^ Ğ
  11 
@@ -13832,16 +13857,16 @@ Scr# 2223
  14 
  15 
 
-Scr# 2224 
-  0 ( /sfx/zxgames/megatetris2k_4.afx
+Scr# 2225 
+  0 ( tutorial/afx/zxgames/megatetris2k_4.afx
   1 èx  ©z ©| ©~ ©€ ©‚ ©„ ©† ©ˆ ©Š ©Œ © © ©’ ©” ©– ©˜ ©š ©œ © © 
-  2 ©¢ ©¤ ©¦ ©¨ ©ª ©¬ ©® ©¯ ¨° Ğ
+  2 ©¢ ©¤ ©¦ ©¨ ©ª ©¬ ©® ©¯ ¨° Ğ Ğ
   3 
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/mineman2_1.afx
+  8 ( tutorial/afx/zxgames/mineman2_1.afx
   9 n  )@,     - 
 	%  Ğ
  10 
@@ -13851,28 +13876,30 @@ Scr# 2224
  14 
  15 
 
-Scr# 2225 
-  0 ( /sfx/zxgames/mineman2_2.afx
+Scr# 2226 
+  0 ( tutorial/afx/zxgames/mineman2_2.afx
   1 i@. / n0  .1 -/ -. l- ,. k/ +0 *1 
 *2 
 i3 		(4 '5
-  2  &6 &7 &8 &9 %: Ğ
-  3 
+  2  &6 &7 &8 &9 %: Ğ  k' + j 
+* 
+iH
+  3  	) 	i 	Ğ
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/mineman2_3.afx
-  9 k  * Z h %  Ğ
- 10 
- 11 
+  8 ( tutorial/afx/zxgames/mineman2_3.afx
+  9 k  * Z h %  Ğ ++ä +¾ +  +r +_ +P +G )r
+ 10 		)_ 		)P 		)G 		(r (_ (P (G &r &_ &P &G $r $_
+ 11  $P $G Ğ
  12 
  13 
  14 
  15 
 
-Scr# 2226 
-  0 ( /sfx/zxgames/mineman2_4.afx
+Scr# 2227 
+  0 ( tutorial/afx/zxgames/mineman2_4.afx
   1 i0  	) 	*P 
 * 
 k + ,( , me - -: - -L - - -
@@ -13885,7 +13912,7 @@ iH
   5 
   6 
   7 
-  8 ( /sfx/zxgames/mineman2_5.afx
+  8 ( tutorial/afx/zxgames/mineman2_5.afx
   9 k8+È+|+@++ä +¾ +  +r +_ +P +G )r
  10 		)_ 		)P 		)G 		(r (_ (P (G &r &_ &P &G $r $_
  11  $P $G Ğ
@@ -13894,26 +13921,36 @@ iH
  14 
  15 
 
-Scr# 2227 
-  0 ( /sfx/zxgames/mkdemo_1.afx
-  1 nè  .èŒŒ‹ŠŠ‰‡†…„ƒĞ
+Scr# 2228 
+  0 ( tutorial/afx/zxgames/mkdemo_1.afx
+  1 nè  .èŒŒ‹ŠŠ‰‡†…„ƒĞ m­m¡
+l•l¡k­k¡
+k•	j¡
   2 
-  3 
+j­
+j¡
+
+i•		i¡	i­		h¡
+h•	h¡g­g¡g•	f¡f­
+  3 f¡e•e¡e­d¡d•d¡d­d¡Ğ
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/mkdemo_2.afx
-  9 o†oFnnÆ-†mFllÆ k† jF h %ÆĞ
+  8 ( tutorial/afx/zxgames/mkdemo_2.afx
+  9 o†oFnnÆ-†mFllÆ k† jF h %ÆĞ jK
+jW
+jK
  10 
- 11 
+i?	iK	iW	hKh?hKgWgKg?fKfWfKe?
+ 11 eKeWdKd?dKdWdKd?dKdWdKĞ
  12 
  13 
  14 
  15 
 
-Scr# 2228 
-  0 ( /sfx/zxgames/netherworld_1.afx
+Scr# 2229 
+  0 ( tutorial/afx/zxgames/netherworld_1.afx
   1 mªom¡o•n¡m­m¡
 l•l¡k­k¡
 k•	j¡
@@ -13928,7 +13965,7 @@ i•		i¡	i­		h¡
   5 
   6 
   7 
-  8 ( /sfx/zxgames/netherworld_2.afx
+  8 ( tutorial/afx/zxgames/netherworld_2.afx
   9 mKo?nKmWmKl?lKkWkKk?jK
 jW
 jK
@@ -13940,8 +13977,8 @@ i?	iK	iW	hKh?hKgWgKg?fKfWfKe?
  14 
  15 
 
-Scr# 2229 
-  0 ( /sfx/zxgames/netherworld_3.afx
+Scr# 2230 
+  0 ( tutorial/afx/zxgames/netherworld_3.afx
   1 m  ONMMLLKKKJ
 J
 J
@@ -13952,7 +13989,7 @@ I	I	I	HHHGG
   5 
   6 
   7 
-  8 ( /sfx/zxgames/netherworld_4.afx
+  8 ( tutorial/afx/zxgames/netherworld_4.afx
   9 m• lÏ k¡ js 
 i­ 		hç (¹ (‹ (Å 'ÿ 'Ñ '£ Ğ
  10 
@@ -13962,16 +13999,16 @@ i­ 		hç (¹ (‹ (Å 'ÿ 'Ñ '£ Ğ
  14 
  15 
 
-Scr# 2230 
-  0 ( /sfx/zxgames/netherworld_5.afx
-  1 ä›„§m‡ª?Š­­ã ­µ ­‡ ­Y Ğ
+Scr# 2231 
+  0 ( tutorial/afx/zxgames/netherworld_5.afx
+  1 ä›„§m‡ª?Š­­ã ­µ ­‡ ­Y Ğ §ö‡‡‡¦ˆ†††¥………Ğ
   2 
   3 
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/netherworld_6.afx
+  8 ( tutorial/afx/zxgames/netherworld_6.afx
   9 gWê› Šˆˆ††††æß†††g  Ğ
  10 
  11 
@@ -13980,26 +14017,35 @@ Scr# 2230
  14 
  15 
 
-Scr# 2231 
-  0 ( /sfx/zxgames/netherworld_7.afx
-  1 í¯L«’‹‹‹ªØŠŠŠ©	‰‰‰¨d	ˆˆˆ§ö‡‡‡¦ˆ†††¥………Ğ
-  2 
-  3 
-  4 
-  5 
+Scr# 2232 
+  0 ( tutorial/afx/zxgames/netherworld_7.afx
+  1 í¯L«’‹‹‹ªØŠŠŠ©	‰‰‰¨d	ˆˆˆ§ö‡‡‡¦ˆ†††¥………Ğ +h k”
+  2 +f k8 +d k 
+*b 
+j4 	
+*` 
+jŒ 
+*^ 
+j0 
+*\ 
+jˆ 
+)Z 	i, 	)
+  3 X 	i„ 	)V 	i( 	)T 	i€ 	(R h$ (P h|  (N è  ˆ¨L ˆèx ˆ§J
+  4  ‡ç ‡§H ‡çt ‡§F ‡ç ‡§D ‡çp ‡¦B †æ †¦@ †æl †¦> †æ †¦<
+  5 †æh †¥: …å …¥8 …åd …¥6 …Ğ
   6 
   7 
-  8 ( /sfx/zxgames/netherworld_8.afx
-  9 ïB ¯ ¯ ¯ ¯ Ğ
- 10 
+  8 ( tutorial/afx/zxgames/netherworld_8.afx
+  9 ïB ¯ ¯ ¯ ¯ Ğ Š©n ‰¨z ¨n ˆ‡§z ‡¦n ¥z ……¤n „¤z £n
+ 10 ƒƒ¢z ‚¢n ¡z Ğ
  11 
  12 
  13 
  14 
  15 
 
-Scr# 2232 
-  0 ( /sfx/zxgames/netherworld_9.afx
+Scr# 2233 
+  0 ( tutorial/afx/zxgames/netherworld_9.afx
   1 et j  
 /r oD .p nœ -n m@ ,l l˜ +j k< +h k”
   2 +f k8 +d k 
@@ -14017,7 +14063,7 @@ jˆ 
   5 †æh †¥: …å …¥8 …åd …¥6 …Ğ
   6 
   7 
-  8 ( /sfx/zxgames/rainbowislands_1.afx
+  8 ( tutorial/afx/zxgames/rainbowislands_1.afx
   9 îz  ¯n ®z ¬n Œ‹«z ‹«n ªz ŠŠ©n ‰¨z ¨n ˆ‡§z ‡¦n ¥z ……¤n „¤z £n
  10 ƒƒ¢z ‚¢n ¡z Ğ
  11 
@@ -14026,16 +14072,16 @@ jˆ 
  14 
  15 
 
-Scr# 2233 
-  0 ( /sfx/zxgames/rainbowislands_2.afx
-  1 î ¯®ì ­à «È ‹«¼ «¤ ‹«˜ «€ ‹«t ª\ Š¨P ¤8 „¢, Ğ
-  2 
+Scr# 2234 
+  0 ( tutorial/afx/zxgames/rainbowislands_2.afx
+  1 î ¯®ì ­à «È ‹«¼ «¤ ‹«˜ «€ ‹«t ª\ Š¨P ¤8 „¢, Ğ †¦¢ ……¤‚ „„£
+  2 b ‚‚¡‚ Ğ
   3 
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/rainbowislands_3.afx
+  8 ( tutorial/afx/zxgames/rainbowislands_3.afx
   9 î’  ¬J Œ‹‹‹‹«’ ‹‹‹‹‹«J ‹‹‹‹‹«’ ‹‹‹‹ŠªJ Š‰ˆˆˆ§’ ‡‡†††¥J ……„„
  10 „£’ ƒ‚‚‚¡J Ğ
  11 
@@ -14044,8 +14090,8 @@ Scr# 2233
  14 
  15 
 
-Scr# 2234 
-  0 ( /sfx/zxgames/rainbowislands_4.afx
+Scr# 2235 
+  0 ( tutorial/afx/zxgames/rainbowislands_4.afx
   1 îb  ®‚ ŒŒ‹«¢ ‹‹«Â ‹‹«¢ ‹‹«‚ ‹«b ‹‹ª‚ Š‰¨¢ ˆˆ§Â ‡†¦¢ ……¤‚ „„£
   2 b ‚‚¡‚ Ğ
   3 
@@ -14053,26 +14099,8 @@ Scr# 2234
   5 
   6 
   7 
-  8 ( /sfx/zxgames/rodland_1.afx
-  9 o`Ï ¯P¯@¯0¯ ¯ ¯à ¯Ğ ¯À ¯° ¯  ¿ ŸĞ
- 10 
- 11 
- 12 
- 13 
- 14 
- 15 
-
-Scr# 2235 
-  0 ( /sfx/zxgames/rodland_2.afx
-  1 ïÿ ¯€®ÿ¬€Œ‹‹ªÿŠ‡Ğ
-  2 
-  3 
-  4 
-  5 
-  6 
-  7 
-  8 ( /sfx/zxgames/rodland_3.afx
-  9 ïà  ¯À ¯° ¯  ¯ ­à ­À ­° ­  ­ «à ‹«À ‹«° «  « ‹ªà ŠªÀ Šª
+  8 ( tutorial/afx/zxgames/rodland_1.afx
+  9 o`Ï ¯P¯@¯0¯ ¯ ¯à ¯Ğ ¯À ¯° ¯  ¿ ŸĞ ‹«° «  « ‹ªà ŠªÀ Šª
  10 ° ª  ª ŠĞ
  11 
  12 
@@ -14081,18 +14109,17 @@ Scr# 2235
  15 
 
 Scr# 2236 
-  0 ( /sfx/zxgames/rodland_4.afx
-  1 p  ___Ğ
+  0 ( tutorial/afx/zxgames/rodland_2.afx
+  1 ïÿ ¯€®ÿ¬€Œ‹‹ªÿŠ‡Ğ
   2 
   3 
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/rodland_5.afx
-  9   __
-ï` ¯@¯ ¯ ¯à ¯À ¯  Ğ
- 10 
+  8 ( tutorial/afx/zxgames/rodland_3.afx
+  9 ïà  ¯À ¯° ¯  ¯ ­à ­À ­° ­  ­ «à ‹«À ‹«° «  « ‹ªà ŠªÀ Šª
+ 10 ° ª  ª ŠĞ
  11 
  12 
  13 
@@ -14100,17 +14127,17 @@ Scr# 2236
  15 
 
 Scr# 2237 
-  0 ( /sfx/zxgames/rodland_6.afx
-  1 î„ ®Œ®d®l®D®L®$®,®®®ô ®ü ®Ô ®Ü ®´ ®¼
+  0 ( tutorial/afx/zxgames/rodland_4.afx
+  1 p  ___Ğ D®L®$®,®®®ô ®ü ®Ô ®Ü ®´ ®¼
   2 ®” ®œ ®t ®| ®T ª\ Š¸4 ˜Ğ
   3 
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/saintdragon_1.afx
-  9 ïõ ¯ş ® ®;­­Í¬¬Œ«Ü«B‹ªó
-ªâŠ©: ©S ¨y ¨ˆ§¦§%‡¦0
+  8 ( tutorial/afx/zxgames/rodland_5.afx
+  9   __
+ï` ¯@¯ ¯ ¯à ¯À ¯  Ğ ©: ©S ¨y ¨ˆ§¦§%‡¦0
  10 ¦% †¥q ¥Ê …¤¦¤ü£Œ	£I ƒ¢3¢…‚¡¯¡3 Ğ
  11 
  12 
@@ -14119,15 +14146,34 @@ Scr# 2237
  15 
 
 Scr# 2238 
-  0 ( /sfx/zxgames/saintdragon_2.afx
-  1 ï± ®µ ®» ­Æ ¬ê ¬Œ«Xª–ŠŠĞ
+  0 ( tutorial/afx/zxgames/rodland_6.afx
+  1 î„ ®Œ®d®l®D®L®$®,®®®ô ®ü ®Ô ®Ü ®´ ®¼
+  2 ®” ®œ ®t ®| ®T ª\ Š¸4 ˜Ğ
+  3 
+  4 
+  5 
+  6 
+  7 
+  8 ( tutorial/afx/zxgames/saintdragon_1.afx
+  9 ïõ ¯ş ® ®;­­Í¬¬Œ«Ü«B‹ªó
+ªâŠ©: ©S ¨y ¨ˆ§¦§%‡¦0
+ 10 ¦% †¥q ¥Ê …¤¦¤ü£Œ	£I ƒ¢3¢…‚¡¯¡3 Ğ 'ŸĞ
+ 11 
+ 12 
+ 13 
+ 14 
+ 15 
+
+Scr# 2239 
+  0 ( tutorial/afx/zxgames/saintdragon_2.afx
+  1 ï± ®µ ®» ­Æ ¬ê ¬Œ«Xª–ŠŠĞ Ğ
   2 
   3 
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/saintdragon_3.afx
+  8 ( tutorial/afx/zxgames/saintdragon_3.afx
   9 o
 /Ğ
 /E.P.ç.@--! -# ,( /* .0 -4 ,< ,@ +K *Q
@@ -14138,8 +14184,8 @@ Scr# 2238
  14 
  15 
 
-Scr# 2239 
-  0 ( /sfx/zxgames/saintdragon_4.afx
+Scr# 2240 
+  0 ( tutorial/afx/zxgames/saintdragon_4.afx
   1 oÑ
 
 
@@ -14150,7 +14196,7 @@ Scr# 2239
   5 
   6 
   7 
-  8 ( /sfx/zxgames/silkworm_1.afx
+  8 ( tutorial/afx/zxgames/silkworm_1.afx
   9 q÷ RSTV[^Ğ
  10 
  11 
@@ -14159,37 +14205,19 @@ Scr# 2239
  14 
  15 
 
-Scr# 2240 
-  0 ( /sfx/zxgames/silkworm_2.afx
-  1 ÷ ____Ğ
-  2 
-  3 
-  4 
-  5 
-  6 
-  7 
-  8 ( /sfx/zxgames/silkworm_3.afx
-  9 ÷
-
-_\ZURĞ
- 10 
- 11 
- 12 
- 13 
- 14 
- 15 
-
 Scr# 2241 
-  0 ( /sfx/zxgames/silkworm_4.afx
-  1 q÷ RST________
+  0 ( tutorial/afx/zxgames/silkworm_2.afx
+  1 ÷ ____Ğ 
   2 Ğ
   3 
   4 
   5 
   6 
   7 
-  8 ( /sfx/zxgames/silkworm_5.afx
-  9 ÷\ZXVRĞ
+  8 ( tutorial/afx/zxgames/silkworm_3.afx
+  9 ÷
+
+_\ZURĞ Ğ
  10 
  11 
  12 
@@ -14198,7 +14226,26 @@ Scr# 2241
  15 
 
 Scr# 2242 
-  0 ( /sfx/zxgames/silkworm_6.afx
+  0 ( tutorial/afx/zxgames/silkworm_4.afx
+  1 q÷ RST________
+  2 Ğ LKJIHGEEDDC
+BAĞ
+  3 
+  4 
+  5 
+  6 
+  7 
+  8 ( tutorial/afx/zxgames/silkworm_5.afx
+  9 ÷\ZXVRĞ  ¬I ¬O ¬U ¬[ ¬a ¬g ¬m ¬s ¬y ¬ ¬… ¬‹ ¬‘ «—
+ 10 ª ©£ ¨© §¯ ¦µ ¥» ¤Á £Ç ¢Í ¡Ó Ğ
+ 11 
+ 12 
+ 13 
+ 14 
+ 15 
+
+Scr# 2243 
+  0 ( tutorial/afx/zxgames/silkworm_6.afx
   1 o÷ NJHONJHO
 HOOOOO
 
@@ -14208,13 +14255,20 @@ HOOOOO
 
 
   2 LKJIHGEEDDC
-BAĞ
-  3 
-  4 
-  5 
+BAĞ  «‡ «  «¹ «Ò «Ù«ò«
+ ª# ª
+  3 < ªU ªn ª‡ ª  ª¹ ªÒ ©Ù©ò©
+ ©# ©< ©U ©n ©‡ ¨  ¨¹ ¨Ò ¨Ù¨ò¨
+ ¨#
+  4  ¨< §U §n §‡ §  §¹ §Ò §Ù§ò¦
+ ¦# ¦< ¦U ¦n ¦‡ ¦  ¦¹ ¥Ò ¥Ù¥ò¥
+  5 ¥# ¥< ¥U ¥n ¤‡ ¤  ¤¹ ¤Ò ¤Ù¤ò¤
+ ¤# £< £U £n £‡ £  £¹ £Ò £Ù¢ò¢
   6 
+ ¢# ¢< ¢U ¢n ¢‡ ¢  ¡¹ ¡Ò ¡Ù¡ò¡
+ ¡# ¡< ¡U Ğ
   7 
-  8 ( /sfx/zxgames/wizball_1.afx
+  8 ( tutorial/afx/zxgames/wizball_1.afx
   9 í  ­% ¬+ ¬1 ¬7 ¬= ¬C ¬I ¬O ¬U ¬[ ¬a ¬g ¬m ¬s ¬y ¬ ¬… ¬‹ ¬‘ «—
  10 ª ©£ ¨© §¯ ¦µ ¥» ¤Á £Ç ¢Í ¡Ó Ğ
  11 
@@ -14223,8 +14277,8 @@ HOOOOO
  14 
  15 
 
-Scr# 2243 
-  0 ( /sfx/zxgames/wizball_2.afx
+Scr# 2244 
+  0 ( tutorial/afx/zxgames/wizball_2.afx
   1 í#  ®< ¯U ¯n ­‡ ¬  ¬¹ ¬Ò ¬ë ¬¬¬6¬O¬h¬¬š¬¡ ¬º ¬
  ¬# ¬<
   2 ¬U ¬n ¬‡ ¬  ¬¹ ¬Ò ¬Ù¬ò¬
@@ -14241,7 +14295,7 @@ Scr# 2243
  ¢# ¢< ¢U ¢n ¢‡ ¢  ¡¹ ¡Ò ¡Ù¡ò¡
  ¡# ¡< ¡U Ğ
   7 
-  8 ( /sfx/zxgames/wizball_3.afx
+  8 ( tutorial/afx/zxgames/wizball_3.afx
   9 ì‘ «’«“«”«•«–«‘«’««‘«’«“««««‘«’«“«««
  10 «‘«’«“«£Ğ
  11 
@@ -14250,36 +14304,18 @@ Scr# 2243
  14 
  15 
 
-Scr# 2244 
-  0 ( /sfx/zxgames/wizball_4.afx
-  1 èX  ¬` «h «p «x «€ «ˆ « «˜ «  «¨ «° «¸ «À «È «Ğ «Ø «à «è «ğ «
-  2 « «# «( «- «( «# « « ƒĞ
-  3 
-  4 
-  5 
-  6 
-  7 
-  8 ( /sfx/zxgames/wizball_5.afx
-  9 ï_  ®Z ­U ¬P «K ªF ©U §P §d ¦_ ¦Z ¥U ¥d ¤_ ¤d £_ £Z ¢U ¢d ¡_ ¡d
- 10 Ğ
- 11 
- 12 
- 13 
- 14 
- 15 
-
 Scr# 2245 
-  0 ( /sfx/zxgames/wizball_6.afx
-  1 ïc ŒŒ¬^ ¬Y ¬T ¬O ¬J ¬E ¬J ¬O ¬T ¬Y ¬^ ¬c ¬^ ¬Y ¬c ¬^ ¬Y ¬T «Y
-  2 «^ «c «h ªm ªr ªm ªh ©c ©^ ©Y ©T ¨Y ¨^ ¨c ¨h §m §r §m §h ¦c ¦^ ¦
+  0 ( tutorial/afx/zxgames/wizball_4.afx
+  1 èX  ¬` «h «p «x «€ «ˆ « «˜ «  «¨ «° «¸ «À «È «Ğ «Ø «à «è «ğ «
+  2 « «# «( «- «( «# « « ƒĞ ©Y ©T ¨Y ¨^ ¨c ¨h §m §r §m §h ¦c ¦^ ¦
   3 Y ¦T ¥Y ¥^ ¥c ¥h ¤m ¤r ¤m ¤h £c £^ £Y £T ¢Y ¢^ ¢c ¢h ¡m ¡r ¡m ¡h
   4  Ğ
   5 
   6 
   7 
-  8 ( /sfx/zxgames/wizball_7.afx
-  9 ïÂ ­Ã‹«Ä‹«Å‹«Æ‹«Ç‹«È‹«É‹«Ê‹«Ë‹«Ì‹«Í‹«Î‹«Ï‹«Ğ‹«Ñ‹
- 10 «Ò‹«Ó‹«Ô‹«Õ‹«Ö‹«×ŠªØŠªÙŠªÚŠªÛ‰©Ü‰©İ‰©Ş‰©ßˆ¨àˆ¨áˆ
+  8 ( tutorial/afx/zxgames/wizball_5.afx
+  9 ï_  ®Z ­U ¬P «K ªF ©U §P §d ¦_ ¦Z ¥U ¥d ¤_ ¤d £_ £Z ¢U ¢d ¡_ ¡d
+ 10 Ğ ‹«Ó‹«Ô‹«Õ‹«Ö‹«×ŠªØŠªÙŠªÚŠªÛ‰©Ü‰©İ‰©Ş‰©ßˆ¨àˆ¨áˆ
  11 ¨âˆ¨ã‡§ä‡§å‡§æ‡§ç†¦è†¦é†¦ê†¦ë…¥ì…¥í…¥î…¥ï„¤ğ„¤ñ„
  12 ¤ò„Ğ
  13 
@@ -14287,7 +14323,25 @@ Scr# 2245
  15 
 
 Scr# 2246 
-  0 ( /sfx/zxgames/wizball_8.afx
+  0 ( tutorial/afx/zxgames/wizball_6.afx
+  1 ïc ŒŒ¬^ ¬Y ¬T ¬O ¬J ¬E ¬J ¬O ¬T ¬Y ¬^ ¬c ¬^ ¬Y ¬c ¬^ ¬Y ¬T «Y
+  2 «^ «c «h ªm ªr ªm ªh ©c ©^ ©Y ©T ¨Y ¨^ ¨c ¨h §m §r §m §h ¦c ¦^ ¦
+  3 Y ¦T ¥Y ¥^ ¥c ¥h ¤m ¤r ¤m ¤h £c £^ £Y £T ¢Y ¢^ ¢c ¢h ¡m ¡r ¡m ¡h
+  4  Ğ
+  5 
+  6 
+  7 
+  8 ( tutorial/afx/zxgames/wizball_7.afx
+  9 ïÂ ­Ã‹«Ä‹«Å‹«Æ‹«Ç‹«È‹«É‹«Ê‹«Ë‹«Ì‹«Í‹«Î‹«Ï‹«Ğ‹«Ñ‹
+ 10 «Ò‹«Ó‹«Ô‹«Õ‹«Ö‹«×ŠªØŠªÙŠªÚŠªÛ‰©Ü‰©İ‰©Ş‰©ßˆ¨àˆ¨áˆ
+ 11 ¨âˆ¨ã‡§ä‡§å‡§æ‡§ç†¦è†¦é†¦ê†¦ë…¥ì…¥í…¥î…¥ï„¤ğ„¤ñ„
+ 12 ¤ò„Ğ  «y «| « «‚ «… «ˆ «† «„ «‚ «€ «~ «| «z «x «v «t «r «p «s
+ 13 «v «y «| « «‚ «… «ˆ «‹ « «‘ £” Ğ
+ 14 
+ 15 
+
+Scr# 2247 
+  0 ( tutorial/afx/zxgames/wizball_8.afx
   1 ì+  «. «1 «4 «7 «: «= «@ «C «F «I «L «O «R «U «X «[ «^ «a «d «g
   2 «j «m «p «n £l Ğ
   3 
@@ -14295,7 +14349,7 @@ Scr# 2246
   5 
   6 
   7 
-  8 ( /sfx/zxgames/wizball_9.afx
+  8 ( tutorial/afx/zxgames/wizball_9.afx
   9 ì+  «. «1 «4 «7 «: «= «@ «C «F «I «L «O «R «U «X «[ «^ «a «d «g
  10 «j «m «p «n «l «j «h «f «d «b «` «^ «\ «Z «X «[ «^ «a «d «g «j «
  11 m «p «s «v «y «| «z «x «v «t «r «p «n «l «j «h «f «d «g «j «m «p
@@ -16048,7 +16102,7 @@ Scr# 2344
 Scr# 2350 
   0 ( AFX demo )
   1 \
-  2    include  forum/aydemo.f
+  2    include  tutorial/afx/aydemo.f
   3 \
   4 \
   5 \ setup interrupt routine
@@ -22187,41 +22241,42 @@ Restarting Supervisor
  2209 ( tutorial/afx/zxgames/cybernoid_10.afx
  2210 ( tutorial/afx/zxgames/cybernoid_12.afx
  2211 ( tutorial/afx/zxgames/cybernoid_3.afx
- 2212 ( /sfx/zxgames/cybernoid_7.afx
- 2213 ( /sfx/zxgames/cybernoid_9.afx
- 2214 ( /sfx/zxgames/exolon_2.afx
- 2215 ( /sfx/zxgames/exolon_4.afx
- 2216 ( /sfx/zxgames/exolon_6.afx
- 2217 ( /sfx/zxgames/exolon_8.afx
- 2218 ( /sfx/zxgames/fireandice_2.afx
- 2219 ( /sfx/zxgames/fireandice_4.afx
- 2220 ( /sfx/zxgames/fireandice_6.afx
- 2221 ( /sfx/zxgames/licensetokill_2.afx
- 2222 ( /sfx/zxgames/licensetokill_4.afx
- 2223 ( /sfx/zxgames/megatetris2k_2.afx
- 2224 ( /sfx/zxgames/megatetris2k_4.afx
- 2225 ( /sfx/zxgames/mineman2_2.afx
- 2226 ( /sfx/zxgames/mineman2_4.afx
- 2227 ( /sfx/zxgames/mkdemo_1.afx
- 2228 ( /sfx/zxgames/netherworld_1.afx
- 2229 ( /sfx/zxgames/netherworld_3.afx
- 2230 ( /sfx/zxgames/netherworld_5.afx
- 2231 ( /sfx/zxgames/netherworld_7.afx
- 2232 ( /sfx/zxgames/netherworld_9.afx
- 2233 ( /sfx/zxgames/rainbowislands_2.afx
- 2234 ( /sfx/zxgames/rainbowislands_4.afx
- 2235 ( /sfx/zxgames/rodland_2.afx
- 2236 ( /sfx/zxgames/rodland_4.afx
- 2237 ( /sfx/zxgames/rodland_6.afx
- 2238 ( /sfx/zxgames/saintdragon_2.afx
- 2239 ( /sfx/zxgames/saintdragon_4.afx
- 2240 ( /sfx/zxgames/silkworm_2.afx
- 2241 ( /sfx/zxgames/silkworm_4.afx
- 2242 ( /sfx/zxgames/silkworm_6.afx
- 2243 ( /sfx/zxgames/wizball_2.afx
- 2244 ( /sfx/zxgames/wizball_4.afx
- 2245 ( /sfx/zxgames/wizball_6.afx
- 2246 ( /sfx/zxgames/wizball_8.afx
+ 2212 ( tutorial/afx/zxgames/cybernoid_5.afx
+ 2213 ( tutorial/afx/zxgames/cybernoid_7.afx
+ 2214 ( tutorial/afx/zxgames/cybernoid_9.afx
+ 2215 ( tutorial/afx/zxgames/exolon_2.afx
+ 2216 ( tutorial/afx/zxgames/exolon_4.afx
+ 2217 ( tutorial/afx/zxgames/exolon_6.afx
+ 2218 ( tutorial/afx/zxgames/exolon_8.afx
+ 2219 ( tutorial/afx/zxgames/fireandice_2.afx
+ 2220 ( tutorial/afx/zxgames/fireandice_4.afx
+ 2221 ( tutorial/afx/zxgames/fireandice_6.afx
+ 2222 ( tutorial/afx/zxgames/licensetokill_2.afx
+ 2223 ( tutorial/afx/zxgames/licensetokill_4.afx
+ 2224 ( tutorial/afx/zxgames/megatetris2k_2.afx
+ 2225 ( tutorial/afx/zxgames/megatetris2k_4.afx
+ 2226 ( tutorial/afx/zxgames/mineman2_2.afx
+ 2227 ( tutorial/afx/zxgames/mineman2_4.afx
+ 2228 ( tutorial/afx/zxgames/mkdemo_1.afx
+ 2229 ( tutorial/afx/zxgames/netherworld_1.afx
+ 2230 ( tutorial/afx/zxgames/netherworld_3.afx
+ 2231 ( tutorial/afx/zxgames/netherworld_5.afx
+ 2232 ( tutorial/afx/zxgames/netherworld_7.afx
+ 2233 ( tutorial/afx/zxgames/netherworld_9.afx
+ 2234 ( tutorial/afx/zxgames/rainbowislands_2.afx
+ 2235 ( tutorial/afx/zxgames/rainbowislands_4.afx
+ 2236 ( tutorial/afx/zxgames/rodland_2.afx
+ 2237 ( tutorial/afx/zxgames/rodland_4.afx
+ 2238 ( tutorial/afx/zxgames/rodland_6.afx
+ 2239 ( tutorial/afx/zxgames/saintdragon_2.afx
+ 2240 ( tutorial/afx/zxgames/saintdragon_4.afx
+ 2241 ( tutorial/afx/zxgames/silkworm_2.afx
+ 2242 ( tutorial/afx/zxgames/silkworm_4.afx
+ 2243 ( tutorial/afx/zxgames/silkworm_6.afx
+ 2244 ( tutorial/afx/zxgames/wizball_2.afx
+ 2245 ( tutorial/afx/zxgames/wizball_4.afx
+ 2246 ( tutorial/afx/zxgames/wizball_6.afx
+ 2247 ( tutorial/afx/zxgames/wizball_8.afx
  2250 ( /sfx/zxmsxdemo/aleste_1.afx
  2251 ( /sfx/zxmsxdemo/aleste_11.afx
  2252 ( /sfx/zxmsxdemo/aleste_13.afx
