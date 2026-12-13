@@ -5,7 +5,7 @@
 // 
 //  v-Forth 1.8 NextZXOS version 
 //  DOT-command version
-//  build 20261127
+//  build 20261213
 // 
 //  Direct-Threaded version.
 // 

@@ -1,0 +1,16 @@
+    INKEY#  s -- c ior
+
+Reads one byte from stream s and never waits, as
+INKEY$ # in NextBASIC. ior 0: c is the byte (0 is a
+byte too). ior -1: nothing for now, c is 0. Any
+other ior is the BASIC report number less one that
+the read raised, caught: 18 at the end of a file,
+7 "End of file" from a driver such as mdr.drv,
+23 for a stream that is not open. Streams 0 and 1,
+the keyboard, are read with INKEY. Example:
+    S" c:/in.txt" 5 OPEN# .
+    5 INKEY# . .
+    5 CLOSE# .
+
+See OPEN#, CLOSE#, INKEY.
+Available after NEEDS STREAM

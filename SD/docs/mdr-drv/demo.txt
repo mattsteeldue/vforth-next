@@ -1,0 +1,16 @@
+#program demo
+  1 ; mdr.drv + .mdv demo: .install /nextzxos/mdr.drv first
+  2 ; then, in the folder of M1.MDR: LOAD "demo.bas": RUN
+ 10 .mdv insert M1.MDR
+ 20 PRINT "hello, written on the Next:"
+ 30 OPEN #4,"D>M>hello": DIM #4 TO s: PRINT s;" bytes"
+ 40 FOR i=1 TO 3: INPUT #4; LINE a$: PRINT a$: NEXT i: CLOSE #4
+ 50 PRINT "prova, written by an IF1:"
+ 60 OPEN #4,"D>M>prova": DIM #4 TO s
+ 70 RETURN #4 TO p: IF p<s THEN INPUT #4; LINE a$: PRINT a$: GO TO 70
+ 80 CLOSE #4
+ 90 PRINT "a new file, written and read:"
+100 OPEN #5,"D>M>notes": PRINT #5;"first": PRINT #5;"second": CLOSE #5
+110 OPEN #5,"D>M>notes": INPUT #5; LINE a$: PRINT a$: CLOSE #5
+120 .mdv
+130 .mdv discard

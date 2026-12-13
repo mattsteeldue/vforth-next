@@ -180,6 +180,26 @@ LAYER2  CLS
 96 128 40 CIRCLE  96 128 PAINT
 ```
 
+NextBASIC can fill too, with a dot-command that comes with vForth in
+`/dot`: `.paint x,y` fills from that point with the current `INK`,
+`.paint x,y,c` with colour `c` (0-7, or 0-255 on `LAYER 1,0` and
+`LAYER 2`). It takes the coordinates of `PLOT`, with the origin at the
+bottom on `LAYER 0` and at the top on the others, works on every
+`LAYER` of NextBASIC, and ends at the same edges as `PAINT`. Each
+argument is a number written out or an integer variable, `%a` to `%z`:
+`.paint %x,%y,%c`. It reads no expressions, as no dot-command does; for
+those put the values in a string and pass it through the system
+dot-command `.$`: `LET a$=STR$ x+","+STR$ y: .$ paint a$`. A point off
+the screen is an error, and BREAK stops the fill.
+
+From a program, the same fill comes as `paint.bin`, a routine for
+`BANK n USR` (in the `.paint` package on itch.io): load it once with
+`BANK NEW %b: LOAD "paint.bin" BANK %b`, then `BANK %b USR(0,x,y)` or
+`BANK %b USR(2,x,y,c)` take any expression, as `PLOT` does, and give
+back a code, 0 when the area is filled. Offsets 4 and 6 fill the same
+way and give back the number of pixels set, what a game needs to know
+how much of the screen is taken; the code is then at `BANK %b PEEK 11`.
+
 **Circles are round in every mode.** `row col r CIRCLE` draws the whole
 circle, as in BASIC, and the graphics libraries take the shape of the
 pixels into account. Each layer library sets `XY-RATIO`, a deferred

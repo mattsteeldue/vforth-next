@@ -1,0 +1,17 @@
+    OPEN#  a n s -- ior
+
+Opens stream s on the channel string a n, the string
+OPEN # takes in NextBASIC: "o>file" writes a file,
+"file" or "i>file" reads it, "D>M>name" is channel M
+of mdr.drv. ior is 0 for OK, otherwise the BASIC
+report number less one: 14 "F Invalid file name"
+(also a missing file), 23 "O Invalid stream".
+The string is copied to PAD. Example:
+    S" o>c:/out.txt" 4 OPEN# .
+    4 SELECT ." Hello" CR VIDEO
+    4 CLOSE# .
+SELECT a stream only once OPEN# gave 0: on a closed
+stream the ROM stops with "O Invalid stream".
+
+See CLOSE#, INKEY#, SELECT.
+Available after NEEDS STREAM

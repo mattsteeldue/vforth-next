@@ -1,0 +1,9 @@
+    INKEY  -- c | 0
+
+The key just pressed, or 0 if none: never waits, as
+INKEY$ in BASIC. The key is decoded as KEY does,
+without the click. Example:
+    : WAIT-Q  BEGIN INKEY [CHAR] q = UNTIL ;
+
+See KEY, INKEY#.
+Available after NEEDS INKEY

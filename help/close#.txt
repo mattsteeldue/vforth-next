@@ -1,0 +1,11 @@
+    CLOSE#  s -- ior
+
+Closes stream s, as CLOSE # in NextBASIC. ior is 0
+for OK, also for a stream that was not open, else
+the BASIC report number less one (23 "O Invalid
+stream"). Go back to the screen with VIDEO before
+closing the stream you were writing to, and close
+it before leaving vForth.
+
+See OPEN#, INKEY#.
+Available after NEEDS STREAM

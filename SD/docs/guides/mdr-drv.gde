@@ -1,0 +1,311 @@
+@title mdr.drv - the Microdrive channel
+@author Matteo Vitturi
+@version 1.0
+@copyright Copyright (C)1990-2026 Matteo Vitturi, MIT License
+@date 2026/12/13
+
+@index INDEX
+
+@rem From README.txt of the mdr.drv package. Open with: .guide mdr-drv
+
+@-------------------------------------------------------------------------------
+@node MAIN
+@next INSTALL
+
+@{c}@{h1}mdr.drv + .mdv
+
+@{c}The Microdrive channel for NextBASIC
+
+A NextZXOS driver and a dot-command for the ZX Spectrum Next that open a text
+file inside a ZX Microdrive cartridge image, a @{b}.MDR@{ub} file, as
+@{b}OPEN #4;"m";1;"name"@{ub} did on a 48K Spectrum with an Interface 1; then @{b}PRINT #@{ub},
+@{b}INPUT #@{ub} and @{b}CLOSE #@{ub} work as they did there.
+
+    @{b}C:/nextzxos/mdr.drv@{ub}           the driver
+    @{b}C:/dot/mdv@{ub}                    the dot-command
+    @{b}C:/docs/mdr-drv/@{ub}              README, demo.bas, cartridges/M1.MDR
+
+ @{" Install " LINK INSTALL}
+ @{" Use " LINK USE}
+ @{" The rules of the Interface 1 " LINK IF1_RULES}
+ @{" Beyond the Interface 1: update mode " LINK UPDATE}
+ @{" Nothing is on the SD card until .mdv eject " LINK EJECT}
+ @{" The .mdv dot-command " LINK MDV}
+ @{" The demo " LINK DEMO}
+ @{" From vForth " LINK VFORTH}
+ @{" Errors " LINK ERRORS}
+ @{" Source and license " LINK SOURCE}
+
+Z80N machine code by Matteo Vitturi, from the MDR module of vForth Next. Press
+@{i}I@{ui} for the index, @{i}N@{ui} and @{i}P@{ui} to read it as a book.
+
+@-------------------------------------------------------------------------------
+@node INSTALL
+@next USE
+@prev MAIN
+@toc MAIN
+@{r}mdr.drv
+@{c}@{h1}Install
+
+mdr.drv goes in the @{b}C:/nextzxos@{ub} folder of the SD card and mdv in @{b}C:/dot@{ub} (the
+vForth release puts them there). Then, once per session, or in your autoexec:
+
+    @{b}.install /nextzxos/mdr.drv@{ub}
+
+The driver takes 18 8K pages of RAM (144K): one for its code, 17 for the
+cartridge, which lives entirely in memory while it is inserted.
+
+@-------------------------------------------------------------------------------
+@node USE
+@next IF1_RULES
+@prev INSTALL
+@toc MAIN
+@{r}mdr.drv
+@{c}@{h1}Use
+
+    @{b}.mdv insert M1.MDR@{ub}           put the cartridge in the drive
+    @{b}OPEN #4,"D>M>notes"@{ub}          open the file "notes"
+    @{b}PRINT #4;"a line"@{ub}            write
+    @{b}CLOSE #4@{ub}
+    @{b}.mdv eject@{ub}                   write the cartridge back to the SD
+
+and to read it back:
+
+    @{b}10 OPEN #4,"D>M>notes"@{ub}
+    @{b}20 INPUT #4; LINE a$: PRINT a$: GO TO 20@{ub}
+
+which ends with "End of file", as on the Interface 1.
+
+Use @{b}INPUT #n; LINE a$@{ub}, not @{b}INPUT #n;a$@{ub}: without LINE NextBASIC, as the 48K ROM
+did, reads the line as a string expression, and plain text gives "Nonsense in
+BASIC".
+
+The channel is @{b}"D>M>"@{ub} instead of @{b}"m";1;@{ub} because that is how NextBASIC opens a
+channel to a driver. Only one cartridge at a time, so there is no drive
+number. File names are 1 to 10 characters and must match exactly, capitals
+included, as on the Interface 1.
+
+To read and write the same file through one channel, open it for update with
+@{b}"D>M>U>name"@{ub}: see @{" update mode " LINK UPDATE}.
+
+@-------------------------------------------------------------------------------
+@node IF1_RULES
+@next UPDATE
+@prev USE
+@toc MAIN
+@{r}mdr.drv
+@{c}@{h1}The rules of the Interface 1
+
+ - A file that exists is opened for reading, one that does not for writing: no
+   appending, no reading and writing together (the @{" update mode " LINK UPDATE} does both).
+ - Only PRINT files, the ones written through @{b}OPEN #@{ub}: a program or bytes saved
+   with @{b}SAVE *"m"@{ub} cannot be opened ("Wrong file type").
+ - A write-protected cartridge cannot be written to.
+ - The file is written as the Interface 1 wrote it, in records of 512 bytes: a
+   cartridge written here can be read by a 48K Spectrum with an Interface 1
+   (tested with the Z80 emulator by Gerton Lunter), and a file written there
+   can be read here.
+
+Up to four channels may be open at once, on different files.
+
+@-------------------------------------------------------------------------------
+@node UPDATE
+@next EJECT
+@prev IF1_RULES
+@toc MAIN
+@{r}mdr.drv
+@{c}@{h1}Beyond the Interface 1: update mode
+
+    @{b}OPEN #5,"D>M>U>notes"@{ub}
+
+opens "notes" for update, that is read-write (it is created empty if missing):
+@{b}INPUT #@{ub} and @{b}PRINT #@{ub} on the same channel, at the same position, and
+
+    @{b}GO TO #5,n@{ub}       move to byte n (0 to the size: the size appends)
+    @{b}RETURN #5 TO p@{ub}   the current position
+    @{b}DIM #5 TO s@{ub}      the size
+
+@{b}PRINT #@{ub} overwrites in place, and at the end of the file makes it longer; a
+file is never shortened. @{b}RETURN #@{ub} and @{b}DIM #@{ub} work on files opened for reading
+too, @{b}GO TO #@{ub} as well.
+
+A file open for update cannot be opened again, either for reading or for
+update ("File in use"), and a file open for reading cannot be opened for
+update.
+
+@-------------------------------------------------------------------------------
+@node EJECT
+@next MDV
+@prev UPDATE
+@toc MAIN
+@{r}mdr.drv
+@{c}@{h1}Nothing is on the SD card until .mdv eject
+
+The driver works on the copy in memory, as the Interface 1 worked on the tape.
+The .MDR file on the SD card changes only with
+
+    @{b}.mdv eject@{ub}          written back if changed, then taken out
+
+A reset, or switching off, before @{b}.mdv eject@{ub} loses what was written, as
+pulling a cartridge out of the drive before @{b}CLOSE #@{ub} did. For this reason
+@{b}.uninstall@{ub} refuses ("Driver in use") while a channel is open or the cartridge
+has changes that were not ejected.
+
+@-------------------------------------------------------------------------------
+@node MDV
+@next DEMO
+@prev EJECT
+@toc MAIN
+@{r}mdr.drv
+@{c}@{h1}The .mdv dot-command
+
+    @{b}.mdv insert F.MDR@{ub}   put the cartridge F.MDR in the drive
+    @{b}.mdv eject@{ub}          write it back to the SD if changed, take it out
+    @{b}.mdv discard@{ub}        take the cartridge out, losing the changes
+    @{b}.mdv@{ub}                what is inserted, whether it changed, how many
+                        channels are open, the last error
+
+@{b}.mdv insert@{ub}, @{b}eject@{ub} and @{b}discard@{ub} refuse while a channel is open ("Close the
+channels first"), and @{b}insert@{ub} refuses over a changed cartridge ("Changed: eject
+or discard first"). The image must be a real .MDR file: 137923 bytes exactly.
+
+The @{b}.mdr@{ub} dot-command lists the catalogue of a cartridge.
+
+@-------------------------------------------------------------------------------
+@node DEMO
+@next VFORTH
+@prev MDV
+@toc MAIN
+@{r}mdr.drv
+@{c}@{h1}The demo
+
+@{b}cartridges/M1.MDR@{ub} is a real cartridge (v-Forth 1.6 for the Spectrum with
+Interface 1, and the author's Microdrive tools) with two PRINT files added,
+one from each side:
+
+    @{b}hello@{ub}    399 bytes, written on the Next by this driver, then
+             partly rewritten in update mode ("LINE 1")
+    @{b}prova@{ub}    18 bytes, written by an Interface 1 (Gerton Lunter's
+             Z80 emulator): "riga uno", "riga due"
+
+Copy demo.bas next to M1.MDR, then:
+
+    @{b}.install /nextzxos/mdr.drv@{ub}
+    @{b}LOAD "demo.bas": RUN@{ub}
+
+It reads both files, writes a new one and reads it back, shows the .mdv
+status, and ends with @{b}.mdv discard@{ub}: the cartridge on the SD card is left as it
+was. Change the last line to @{b}.mdv eject@{ub} to keep the new file.
+
+@-------------------------------------------------------------------------------
+@node VFORTH
+@next ERRORS
+@prev DEMO
+@toc MAIN
+@{r}mdr.drv
+@{c}@{h1}From vForth
+
+vForth Next reaches the same channel with @{b}NEEDS STREAM@{ub}, in both the
+dot-command and the non-dot version. Install the driver and insert the
+cartridge from NextBASIC, then enter vForth:
+
+    @{b}S" D>M>notes" 4 OPEN# .@{ub}
+    @{b}4 SELECT  ." first line" CR  ." second line" CR  VIDEO@{ub}
+    @{b}4 CLOSE# .@{ub}
+    @{b}S" D>M>notes" 5 OPEN# .@{ub}
+    @{b}5 INKEY# . .@{ub}
+    @{b}5 CLOSE# .@{ub}
+
+@{b}OPEN#@{ub} and @{b}CLOSE#@{ub} leave 0 when all went well. Each @{b}5 INKEY#@{ub} leaves the next
+byte and 0; after the last one it leaves 0 and 7, the "End of file" of the
+driver, and vForth stays at the Ok prompt.
+
+A file written in vForth can be read in NextBASIC with @{b}INPUT #5; LINE a$@{ub}, and
+one written in NextBASIC can be read in vForth with @{b}INKEY#@{ub}. A stream opened on
+one side can be closed on the other. @{b}.mdv eject@{ub} is still needed, from
+NextBASIC, to keep the changes.
+
+@-------------------------------------------------------------------------------
+@node ERRORS
+@next SOURCE
+@prev VFORTH
+@toc MAIN
+@{r}mdr.drv
+@{c}@{h1}Errors
+
+NextZXOS has few messages for a driver: every error of @{b}OPEN #@{ub} becomes "Invalid
+filename", every error of @{b}PRINT #@{ub} or @{b}INPUT #@{ub} "Invalid I/O device" (or "End of
+file"). The true reason is kept, and @{b}.mdv@{ub} shows it on its "Last error:" line:
+
+    @{b}No cartridge@{ub}                no .mdv insert yet
+    @{b}Bad file name@{ub}               empty, or longer than 10 characters
+    @{b}Wrong file type@{ub}             not a PRINT file
+    @{b}Write protected@{ub}             the cartridge is protected
+    @{b}Microdrive full@{ub}             no free sector left
+    @{b}File in use@{ub}                 see @{" update mode " LINK UPDATE}
+    @{b}File damaged@{ub}                records without their record 0
+    @{b}Too many channels@{ub}           four are open already
+    @{b}Writing to a 'read' file@{ub}    PRINT # on a file opened for reading
+    @{b}Reading a 'write' file@{ub}      INPUT # on a file opened for writing
+    @{b}No such channel@{ub}
+
+A full cartridge makes @{b}PRINT #@{ub} fail, never @{b}CLOSE #@{ub}: every channel that writes
+keeps one free sector for its last record.
+
+@-------------------------------------------------------------------------------
+@node SOURCE
+@prev ERRORS
+@toc MAIN
+@{r}mdr.drv
+@{c}@{h1}Source and license
+
+mdr_drv.asm and mdv.asm, for SjASMPlus (1.18 or later), each built from a
+folder that has an output subfolder:
+
+    @{b}sjasmplus --zxnext --lst=mdr_drv.lst mdr_drv.asm@{ub}
+    @{b}sjasmplus --zxnext --lst=mdv.lst mdv.asm@{ub}
+
+The .MDR format and the layout of the driver in memory are described at the
+top of mdr_drv.asm. They are in the vForth Next repository, folders
+project/drv_MDR and project/dot_MDR:
+
+    https://github.com/mattsteeldue/vforth-next
+
+@{h2}MIT License
+
+Copyright (C) 1990-2026 Matteo Vitturi. Permission is hereby granted, free of
+charge, to any person obtaining a copy of this software, to deal in it without
+restriction, as stated in LICENSE.txt in C:/docs/mdr-drv.
+
+@-------------------------------------------------------------------------------
+@node INDEX
+@toc MAIN
+@{r}mdr.drv
+@{c}@{h1}Index
+
+ @{" .install " LINK INSTALL}
+ @{" .mdr " LINK MDV}
+ @{" .mdv " LINK MDV}
+ @{" .mdv discard " LINK MDV}
+ @{" .mdv eject " LINK EJECT}
+ @{" .mdv insert " LINK MDV}
+ @{" .uninstall " LINK EJECT}
+ @{" CLOSE # " LINK USE}
+ @{" DIM # " LINK UPDATE}
+ @{" Demo " LINK DEMO}
+ @{" End of file " LINK USE}
+ @{" Errors " LINK ERRORS}
+ @{" File names " LINK USE}
+ @{" GO TO # " LINK UPDATE}
+ @{" INKEY# (vForth) " LINK VFORTH}
+ @{" INPUT # LINE " LINK USE}
+ @{" Interface 1 rules " LINK IF1_RULES}
+ @{" License " LINK SOURCE}
+ @{" M1.MDR " LINK DEMO}
+ @{" Memory used " LINK INSTALL}
+ @{" OPEN # " LINK USE}
+ @{" OPEN# (vForth) " LINK VFORTH}
+ @{" PRINT # " LINK USE}
+ @{" RETURN # " LINK UPDATE}
+ @{" Source " LINK SOURCE}
+ @{" Update mode " LINK UPDATE}

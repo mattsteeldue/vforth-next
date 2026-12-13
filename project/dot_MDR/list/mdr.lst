@@ -1,0 +1,1678 @@
+# file opened: source/mdr.asm
+   1  0000              ;  ______________________________________________________________________
+   2  0000              ;
+   3  0000              ;  mdr.asm  --  .MDR  dot-command for NextZXOS
+   4  0000              ;
+   5  0000              ;  v-Forth 1.8 companion tool - build 2026-11-03
+   6  0000              ;  MIT License (c) 1990-2026 Matteo Vitturi
+   7  0000              ;
+   8  0000              ;  Phase 1: the catalogue of a ZX Microdrive cartridge image.
+   9  0000              ;
+  10  0000              ;      .mdr M2.MDR
+  11  0000              ;
+  12  0000              ;  prints the same text as  MDR-CAT M2.MDR  of lib/MDR.f (itself a port of
+  13  0000              ;  mdr.pl, https://github.com/mattsteeldue/zxmdr): label, files in name
+  14  0000              ;  order, bad sectors, totals. Plan and next phases in
+  15  0000              ;  planners/MDR-DOT-PLAN.md.
+  16  0000              ;
+  17  0000              ;  Memory: everything lives in the 8K the dot-command is loaded in,
+  18  0000              ;  $2000-$3FFF: the code, then a table of 254 entries of 16 bytes, the
+  19  0000              ;  sector buffer, the flags and the labels (about 5.5K).
+  20  0000              ;
+  21  0000              ;  .MDR format: 254 sectors of 543 bytes, then the write-protect byte.
+  22  0000              ;  Each sector:
+  23  0000              ;      0  HDFLAG  1       14  HDCHK  checksum of bytes 0-13
+  24  0000              ;      1  HDNUMB  sector number 254..1
+  25  0000              ;      4  HDNAME  cartridge label, 10 bytes, blank padded
+  26  0000              ;     15  RECFLG  bit 1: EOF record, bit 2: reset for a PRINT file
+  27  0000              ;     16  RECNUM  record number within the file, from 0
+  28  0000              ;     17  RECLEN  bytes used in this record, up to 512
+  29  0000              ;     19  RECNAM  file name, 10 bytes, blank padded
+  30  0000              ;     29  DESCHK  checksum of bytes 15-28
+  31  0000              ;     30  DATA    512 bytes
+  32  0000              ;    542  DCHK    checksum of the 512 data bytes
+  33  0000              ;  A checksum is the sum of the bytes modulo 255.
+  34  0000              ;
+  35  0000              ;  Build (from project/dot_MDR):
+  36  0000              ;      sjasmplus --zxnext --lst=list/mdr.lst source/mdr.asm
+  37  0000              ;  ______________________________________________________________________
+  38  0000
+  39  0000                              DEVICE  ZXSPECTRUMNEXT
+  40  0000
+  41  0000              SECT            equ     543             ; bytes of a sector
+  42  0000              NSECT           equ     254             ; sectors of a cartridge
+  43  0000
+  44  0000              ; NextZXOS / esxDOS calls (rst $08)
+  45  0000              F_OPEN          equ     $9A
+  46  0000              F_CLOSE         equ     $9B
+  47  0000              F_READ          equ     $9D
+  48  0000              F_SEEK          equ     $9F
+  49  0000
+  50  0000              CHANS           equ     $5C4F           ; channel table (system variables)
+  51  0000              CURCHL          equ     $5C51           ; current channel
+  52  0000
+  53  0000                              org     $2000
+  54  2000
+  55  2000              ;  ______________________________________________________________________
+  56  2000              ;
+  57  2000              ;  entry: HL = the arguments, ended by $0D, ':' or $00 (0 if none)
+  58  2000
+  59  2000              Start:
+  60  2000 ED 73 CB 29                  ld      (Saved_SP), sp
+  61  2004 DD 22 CD 29                  ld      (Saved_IX), ix
+  62  2008 7C                           ld      a, h
+  63  2009 B5                           or      l
+  64  200A 28 34                        jr      z, Usage
+  65  200C 11 FA 29                     ld      de, Fname
+  66  200F CD 53 20                     call    Get_Word
+  67  2012 28 2C                        jr      z, Usage
+  68  2014
+  69  2014                              ; no CHAN-OPEN: the catalogue goes to the stream already
+  70  2014                              ; selected, the screen or whatever it was redirected to
+  71  2014 CD 7B 20                     call    Open
+  72  2017 CD 4A 22                     call    Scan
+  73  201A CD DB 24                     call    Header
+  74  201D CD 36 24                     call    Cr
+  75  2020 21 CB 28                     ld      hl, Txt_Titles
+  76  2023 CD 44 24                     call    Type_Z
+  77  2026 3E 01                        ld      a, 1                    ; group: the files
+  78  2028 CD D5 25                     call    List
+  79  202B CD 36 24                     call    Cr
+  80  202E CD A0 27                     call    Bads
+  81  2031 CD 44 28                     call    Totals
+  82  2034 CD 94 20                     call    Close
+  83  2037 CD 36 24                     call    Cr
+  84  203A DD 2A CD 29                  ld      ix, (Saved_IX)
+  85  203E A7                           and     a                       ; Fc=0: no error
+  86  203F C9                           ret
+  87  2040
+  88  2040              Usage:
+  89  2040 21 84 29                     ld      hl, Err_Usage
+  90  2043              ;  give up: close the cartridge, error message at HL (bit 7 on its end)
+  91  2043              Fail:
+  92  2043 E5                           push    hl
+  93  2044 CD 94 20                     call    Close
+  94  2047 E1                           pop     hl
+  95  2048 ED 7B CB 29                  ld      sp, (Saved_SP)
+  96  204C DD 2A CD 29                  ld      ix, (Saved_IX)
+  97  2050 AF                           xor     a                       ; A=0, Fc=1: HL is the text
+  98  2051 37                           scf
+  99  2052 C9                           ret
+ 100  2053
+ 101  2053              ;  ______________________________________________________________________
+ 102  2053              ;
+ 103  2053              ;  command line
+ 104  2053
+ 105  2053              ;  copy the next blank-delimited word at HL into a z-string at DE,
+ 106  2053              ;  63 bytes at most; HL left past it. Z if there was none.
+ 107  2053              Get_Word:
+ 108  2053 7E                           ld      a, (hl)
+ 109  2054 FE 20                        cp      ' '
+ 110  2056 20 03                        jr      nz, .start
+ 111  2058 23                           inc     hl
+ 112  2059 18 F8                        jr      Get_Word
+ 113  205B              .start:
+ 114  205B 06 3F                        ld      b, 63
+ 115  205D 0E 00                        ld      c, 0                    ; bytes copied
+ 116  205F              .loop:
+ 117  205F 7E                           ld      a, (hl)
+ 118  2060 CD 70 20                     call    Word_End
+ 119  2063 28 06                        jr      z, .done
+ 120  2065 12                           ld      (de), a
+ 121  2066 13                           inc     de
+ 122  2067 23                           inc     hl
+ 123  2068 0C                           inc     c
+ 124  2069 10 F4                        djnz    .loop
+ 125  206B              .done:
+ 126  206B AF                           xor     a
+ 127  206C 12                           ld      (de), a
+ 128  206D 79                           ld      a, c
+ 129  206E A7                           and     a
+ 130  206F C9                           ret
+ 131  2070
+ 132  2070              ;  Z if A ends a word
+ 133  2070              Word_End:
+ 134  2070 A7                           and     a
+ 135  2071 C8                           ret     z
+ 136  2072 FE 20                        cp      ' '
+ 137  2074 C8                           ret     z
+ 138  2075 FE 0D                        cp      $0D
+ 139  2077 C8                           ret     z
+ 140  2078 FE 3A                        cp      ':'
+ 141  207A C9                           ret
+ 142  207B
+ 143  207B              ;  ______________________________________________________________________
+ 144  207B              ;
+ 145  207B              ;  files
+ 146  207B
+ 147  207B              Open:
+ 148  207B 21 FA 29                     ld      hl, Fname
+ 149  207E E5                           push    hl
+ 150  207F DD E1                        pop     ix
+ 151  2081 3E 2A                        ld      a, '*'
+ 152  2083 06 01                        ld      b, 1                    ; read
+ 153  2085 48                           ld      c, b
+ 154  2086 11 3A 2A                     ld      de, Hdr8
+ 155  2089 CF                           rst     $08
+ 156  208A 9A                           db      F_OPEN
+ 157  208B 21 9D 29                     ld      hl, Err_Open
+ 158  208E 38 B3                        jr      c, Fail
+ 159  2090 32 CA 29                     ld      (Handle), a
+ 160  2093 C9                           ret
+ 161  2094
+ 162  2094              Close:
+ 163  2094 3A CA 29                     ld      a, (Handle)
+ 164  2097 3C                           inc     a
+ 165  2098 C8                           ret     z                       ; not open
+ 166  2099 3D                           dec     a
+ 167  209A CF                           rst     $08
+ 168  209B 9B                           db      F_CLOSE
+ 169  209C 3E FF                        ld      a, $FF
+ 170  209E 32 CA 29                     ld      (Handle), a
+ 171  20A1 C9                           ret
+ 172  20A2
+ 173  20A2              ;  read BC bytes into HL; DE = bytes read
+ 174  20A2              Read:
+ 175  20A2 E5                           push    hl
+ 176  20A3 DD E1                        pop     ix
+ 177  20A5 3A CA 29                     ld      a, (Handle)
+ 178  20A8 CF                           rst     $08
+ 179  20A9 9D                           db      F_READ
+ 180  20AA D0                           ret     nc
+ 181  20AB 21 B6 29                     ld      hl, Err_Read
+ 182  20AE 18 93                        jr      Fail
+ 183  20B0
+ 184  20B0              ;  move to byte E (0..255) of sector A
+ 185  20B0              Seek:
+ 186  20B0 D5                           push    de
+ 187  20B1 6F                           ld      l, a
+ 188  20B2 26 00                        ld      h, 0
+ 189  20B4 54                           ld      d, h
+ 190  20B5 5D                           ld      e, l
+ 191  20B6 06 05                        ld      b, 5                    ; HL = A * 32
+ 192  20B8              .x32:
+ 193  20B8 29                           add     hl, hl
+ 194  20B9 10 FD                        djnz    .x32
+ 195  20BB A7                           and     a
+ 196  20BC ED 52                        sbc     hl, de                  ; A * 31
+ 197  20BE EB                           ex      de, hl
+ 198  20BF 67                           ld      h, a
+ 199  20C0 2E 00                        ld      l, 0
+ 200  20C2 29                           add     hl, hl                  ; A * 512, carry into bit 16
+ 201  20C3 01 00 00                     ld      bc, 0
+ 202  20C6 CB 11                        rl      c
+ 203  20C8 19                           add     hl, de
+ 204  20C9 30 01                        jr      nc, .nc1
+ 205  20CB 0C                           inc     c
+ 206  20CC              .nc1:
+ 207  20CC D1                           pop     de
+ 208  20CD 16 00                        ld      d, 0
+ 209  20CF 19                           add     hl, de
+ 210  20D0 30 01                        jr      nc, .nc2
+ 211  20D2 0C                           inc     c
+ 212  20D3              .nc2:
+ 213  20D3 EB                           ex      de, hl                  ; BC:DE = offset
+ 214  20D4 21 00 00                     ld      hl, 0
+ 215  20D7 E5                           push    hl
+ 216  20D8 DD E1                        pop     ix                      ; from the start
+ 217  20DA 3A CA 29                     ld      a, (Handle)
+ 218  20DD CF                           rst     $08
+ 219  20DE 9F                           db      F_SEEK
+ 220  20DF D0                           ret     nc
+ 221  20E0 21 C0 29                     ld      hl, Err_Seek
+ 222  20E3 C3 43 20                     jp      Fail
+ 223  20E6
+ 224  20E6              ;  ______________________________________________________________________
+ 225  20E6              ;
+ 226  20E6              ;  checksums
+ 227  20E6
+ 228  20E6              ;  sum of BC bytes at HL, modulo 255, into A
+ 229  20E6              Sum255:
+ 230  20E6 AF                           xor     a
+ 231  20E7              .loop:
+ 232  20E7 86                           add     a, (hl)
+ 233  20E8 CE 00                        adc     a, 0
+ 234  20EA 23                           inc     hl
+ 235  20EB 0B                           dec     bc
+ 236  20EC 57                           ld      d, a
+ 237  20ED 78                           ld      a, b
+ 238  20EE B1                           or      c
+ 239  20EF 7A                           ld      a, d
+ 240  20F0 20 F5                        jr      nz, .loop
+ 241  20F2 FE FF                        cp      255
+ 242  20F4 C0                           ret     nz
+ 243  20F5 AF                           xor     a
+ 244  20F6 C9                           ret
+ 245  20F7
+ 246  20F7              ;  the 14 bytes at HL do not match the checksum after them: NZ
+ 247  20F7              Chk14:
+ 248  20F7 01 0E 00                     ld      bc, 14
+ 249  20FA CD E6 20                     call    Sum255
+ 250  20FD BE                           cp      (hl)
+ 251  20FE C9                           ret
+ 252  20FF
+ 253  20FF              ;  ______________________________________________________________________
+ 254  20FF              ;
+ 255  20FF              ;  the table, entry i:
+ 256  20FF              ;    +0 HDNUMB  +1 status: 0 free, 1 used, 2 bad
+ 257  20FF              ;    +2 RECFLG  +3 RECNUM  +4 RECLEN  +6 RECNAM
+ 258  20FF
+ 259  20FF              ;  HL = entry A
+ 260  20FF              Entry:
+ 261  20FF D5                           push    de
+ 262  2100 6F                           ld      l, a
+ 263  2101 26 00                        ld      h, 0
+ 264  2103 29                           add     hl, hl
+ 265  2104 29                           add     hl, hl
+ 266  2105 29                           add     hl, hl
+ 267  2106 29                           add     hl, hl
+ 268  2107 11 C8 2E                     ld      de, Tab
+ 269  210A 19                           add     hl, de
+ 270  210B D1                           pop     de
+ 271  210C C9                           ret
+ 272  210D
+ 273  210D              ;  HL = name of entry A
+ 274  210D              Name:
+ 275  210D CD FF 20                     call    Entry
+ 276  2110 D5                           push    de
+ 277  2111 11 06 00                     ld      de, 6
+ 278  2114 19                           add     hl, de
+ 279  2115 D1                           pop     de
+ 280  2116 C9                           ret
+ 281  2117
+ 282  2117              ;  A = status of entry A
+ 283  2117              Status_Of:
+ 284  2117 CD FF 20                     call    Entry
+ 285  211A 23                           inc     hl
+ 286  211B 7E                           ld      a, (hl)
+ 287  211C C9                           ret
+ 288  211D
+ 289  211D              ;  compare 10 bytes at HL and DE as unsigned: Z equal, C if HL < DE
+ 290  211D              Cmp10:
+ 291  211D 06 0A                        ld      b, 10
+ 292  211F              .loop:
+ 293  211F 1A                           ld      a, (de)
+ 294  2120 BE                           cp      (hl)
+ 295  2121 20 05                        jr      nz, .diff
+ 296  2123 23                           inc     hl
+ 297  2124 13                           inc     de
+ 298  2125 10 F8                        djnz    .loop
+ 299  2127 C9                           ret                             ; Z, NC
+ 300  2128              .diff:
+ 301  2128                              ; A = (de), compared with (hl): C if (de) < (hl)
+ 302  2128                              ; we want C if (hl) < (de): flip
+ 303  2128 3F                           ccf
+ 304  2129 D0                           ret     nc                      ; (de) < (hl): NC NZ
+ 305  212A                              ; (de) > (hl): here C; make sure NZ is kept
+ 306  212A C9                           ret
+ 307  212B
+ 308  212B              ;  sector in Buf is bad: Fc. Also sets Dbad.
+ 309  212B              Bad:
+ 310  212B 21 C6 2C                     ld      hl, Buf + 30
+ 311  212E 01 00 02                     ld      bc, 512
+ 312  2131 CD E6 20                     call    Sum255
+ 313  2134 21 C6 2E                     ld      hl, Buf + 542
+ 314  2137 BE                           cp      (hl)
+ 315  2138 3E 00                        ld      a, 0
+ 316  213A 28 01                        jr      z, .ok
+ 317  213C 3D                           dec     a
+ 318  213D              .ok:
+ 319  213D 32 D6 29                     ld      (Dbad), a
+ 320  2140 A7                           and     a
+ 321  2141 28 13                        jr      z, .num
+ 322  2143 21 C6 2C                     ld      hl, Buf + 30            ; xor of the data
+ 323  2146 01 00 02                     ld      bc, 512
+ 324  2149 AF                           xor     a
+ 325  214A              .xor:
+ 326  214A AE                           xor     (hl)
+ 327  214B 23                           inc     hl
+ 328  214C 0B                           dec     bc
+ 329  214D 57                           ld      d, a
+ 330  214E 78                           ld      a, b
+ 331  214F B1                           or      c
+ 332  2150 7A                           ld      a, d
+ 333  2151 20 F7                        jr      nz, .xor
+ 334  2153 A7                           and     a
+ 335  2154 37                           scf
+ 336  2155 C8                           ret     z                       ; all-zero xor: bad
+ 337  2156              .num:
+ 338  2156 3A A9 2C                     ld      a, (Buf + 1)
+ 339  2159 FE FF                        cp      255
+ 340  215B 37                           scf
+ 341  215C C8                           ret     z
+ 342  215D A7                           and     a
+ 343  215E C9                           ret
+ 344  215F
+ 345  215F              ;  A = status of the sector in Buf: 0 free, 1 used, 2 bad
+ 346  215F              Sect_Status:
+ 347  215F CD 2B 21                     call    Bad
+ 348  2162 3E 02                        ld      a, 2
+ 349  2164 D8                           ret     c
+ 350  2165 3A B7 2C                     ld      a, (Buf + 15)
+ 351  2168 47                           ld      b, a
+ 352  2169 3A BA 2C                     ld      a, (Buf + 18)
+ 353  216C B0                           or      b
+ 354  216D E6 02                        and     2
+ 355  216F C8                           ret     z
+ 356  2170 3E 01                        ld      a, 1
+ 357  2172 C9                           ret
+ 358  2173
+ 359  2173              ;  ______________________________________________________________________
+ 360  2173              ;
+ 361  2173              ;  labels: 8 slots of 10 bytes and a count
+ 362  2173
+ 363  2173              ;  HL = label slot A
+ 364  2173              Lab:
+ 365  2173 D5                           push    de
+ 366  2174 6F                           ld      l, a
+ 367  2175 26 00                        ld      h, 0
+ 368  2177 29                           add     hl, hl
+ 369  2178 29                           add     hl, hl                  ; *4
+ 370  2179 54                           ld      d, h
+ 371  217A 5D                           ld      e, l
+ 372  217B 29                           add     hl, hl                  ; *8
+ 373  217C 19                           add     hl, de                  ; *12
+ 374  217D 11 4C 2A                     ld      de, Labs
+ 375  2180 19                           add     hl, de
+ 376  2181 D1                           pop     de
+ 377  2182 C9                           ret
+ 378  2183
+ 379  2183              ;  count once more the label at DE; A = its slot
+ 380  2183              Slot:
+ 381  2183 0E 00                        ld      c, 0
+ 382  2185              .find:
+ 383  2185 3A D2 29                     ld      a, (Nlab)
+ 384  2188 B9                           cp      c
+ 385  2189 28 10                        jr      z, .none
+ 386  218B C5                           push    bc
+ 387  218C D5                           push    de
+ 388  218D 79                           ld      a, c
+ 389  218E CD 73 21                     call    Lab
+ 390  2191 CD 1D 21                     call    Cmp10
+ 391  2194 D1                           pop     de
+ 392  2195 C1                           pop     bc
+ 393  2196 28 1F                        jr      z, .count
+ 394  2198 0C                           inc     c
+ 395  2199 18 EA                        jr      .find
+ 396  219B              .none:
+ 397  219B FE 08                        cp      8
+ 398  219D 38 04                        jr      c, .new
+ 399  219F 0E 07                        ld      c, 7                    ; more than 8: the last
+ 400  21A1 18 14                        jr      .count
+ 401  21A3              .new:
+ 402  21A3 79                           ld      a, c
+ 403  21A4 CD 73 21                     call    Lab
+ 404  21A7 EB                           ex      de, hl
+ 405  21A8 C5                           push    bc
+ 406  21A9 01 0A 00                     ld      bc, 10
+ 407  21AC ED B0                        ldir
+ 408  21AE C1                           pop     bc
+ 409  21AF AF                           xor     a
+ 410  21B0 12                           ld      (de), a
+ 411  21B1 13                           inc     de
+ 412  21B2 12                           ld      (de), a
+ 413  21B3 21 D2 29                     ld      hl, Nlab
+ 414  21B6 34                           inc     (hl)
+ 415  21B7              .count:
+ 416  21B7 79                           ld      a, c
+ 417  21B8 CD 73 21                     call    Lab
+ 418  21BB 11 0A 00                     ld      de, 10
+ 419  21BE 19                           add     hl, de
+ 420  21BF 34                           inc     (hl)
+ 421  21C0 20 02                        jr      nz, .done
+ 422  21C2 23                           inc     hl
+ 423  21C3 34                           inc     (hl)
+ 424  21C4              .done:
+ 425  21C4 79                           ld      a, c
+ 426  21C5 C9                           ret
+ 427  21C6
+ 428  21C6              ;  HL = count of label slot A
+ 429  21C6              Lab_Count:
+ 430  21C6 CD 73 21                     call    Lab
+ 431  21C9 11 0A 00                     ld      de, 10
+ 432  21CC 19                           add     hl, de
+ 433  21CD 7E                           ld      a, (hl)
+ 434  21CE 23                           inc     hl
+ 435  21CF 66                           ld      h, (hl)
+ 436  21D0 6F                           ld      l, a
+ 437  21D1 C9                           ret
+ 438  21D2
+ 439  21D2              ;  ______________________________________________________________________
+ 440  21D2              ;
+ 441  21D2              ;  reading the cartridge
+ 442  21D2
+ 443  21D2              ;  distil the sector in Buf into entry A
+ 444  21D2              Keep:
+ 445  21D2 32 D8 29                     ld      (Cur), a
+ 446  21D5 CD FF 20                     call    Entry
+ 447  21D8 3A A9 2C                     ld      a, (Buf + 1)
+ 448  21DB 77                           ld      (hl), a
+ 449  21DC 47                           ld      b, a
+ 450  21DD 3A D4 29                     ld      a, (Maxh)
+ 451  21E0 B8                           cp      b
+ 452  21E1 30 04                        jr      nc, .max
+ 453  21E3 78                           ld      a, b
+ 454  21E4 32 D4 29                     ld      (Maxh), a
+ 455  21E7              .max:
+ 456  21E7 E5                           push    hl
+ 457  21E8 23                           inc     hl
+ 458  21E9 23                           inc     hl
+ 459  21EA EB                           ex      de, hl
+ 460  21EB 21 B7 2C                     ld      hl, Buf + 15
+ 461  21EE 01 0E 00                     ld      bc, 14
+ 462  21F1 ED B0                        ldir
+ 463  21F3 CD 5F 21                     call    Sect_Status
+ 464  21F6 E1                           pop     hl
+ 465  21F7 23                           inc     hl
+ 466  21F8 77                           ld      (hl), a
+ 467  21F9 32 D7 29                     ld      (St), a
+ 468  21FC                              ; flags: 2 header, 4 descriptor, 8 data checksum wrong
+ 469  21FC 21 A8 2C                     ld      hl, Buf
+ 470  21FF CD F7 20                     call    Chk14
+ 471  2202 1E 00                        ld      e, 0
+ 472  2204 28 02                        jr      z, .h
+ 473  2206 1E 02                        ld      e, 2
+ 474  2208              .h:
+ 475  2208 D5                           push    de
+ 476  2209 21 B7 2C                     ld      hl, Buf + 15
+ 477  220C CD F7 20                     call    Chk14
+ 478  220F D1                           pop     de
+ 479  2210 28 02                        jr      z, .d
+ 480  2212 CB D3                        set     2, e
+ 481  2214              .d:
+ 482  2214 3A D6 29                     ld      a, (Dbad)
+ 483  2217 A7                           and     a
+ 484  2218 28 02                        jr      z, .b
+ 485  221A CB DB                        set     3, e
+ 486  221C              .b:
+ 487  221C 3A D7 29                     ld      a, (St)
+ 488  221F FE 02                        cp      2
+ 489  2221 28 1A                        jr      z, .store
+ 490  2223 7B                           ld      a, e
+ 491  2224 E6 06                        and     6
+ 492  2226 28 07                        jr      z, .slot
+ 493  2228 2A E2 29                     ld      hl, (Warn)
+ 494  222B 23                           inc     hl
+ 495  222C 22 E2 29                     ld      (Warn), hl
+ 496  222F              .slot:
+ 497  222F D5                           push    de
+ 498  2230 11 AC 2C                     ld      de, Buf + 4
+ 499  2233 CD 83 21                     call    Slot
+ 500  2236 D1                           pop     de
+ 501  2237 87                           add     a, a
+ 502  2238 87                           add     a, a
+ 503  2239 87                           add     a, a
+ 504  223A 87                           add     a, a
+ 505  223B B3                           or      e
+ 506  223C 5F                           ld      e, a
+ 507  223D              .store:
+ 508  223D 3A D8 29                     ld      a, (Cur)
+ 509  2240 21 AC 2A                     ld      hl, Flg
+ 510  2243 85                           add     a, l
+ 511  2244 6F                           ld      l, a
+ 512  2245 30 01                        jr      nc, .nc
+ 513  2247 24                           inc     h
+ 514  2248              .nc:
+ 515  2248 73                           ld      (hl), e
+ 516  2249 C9                           ret
+ 517  224A
+ 518  224A              ;  read the whole cartridge into the table
+ 519  224A              Scan:
+ 520  224A AF                           xor     a
+ 521  224B 32 D1 29                     ld      (N), a
+ 522  224E 32 D2 29                     ld      (Nlab), a
+ 523  2251 32 D4 29                     ld      (Maxh), a
+ 524  2254 32 D5 29                     ld      (Wp), a
+ 525  2257 21 00 00                     ld      hl, 0
+ 526  225A 22 E2 29                     ld      (Warn), hl
+ 527  225D 21 AC 2A                     ld      hl, Flg                 ; flags and groups
+ 528  2260 11 AD 2A                     ld      de, Flg + 1
+ 529  2263 01 FB 01                     ld      bc, 2 * NSECT - 1
+ 530  2266 77                           ld      (hl), a
+ 531  2267 ED B0                        ldir
+ 532  2269              .loop:
+ 533  2269 3A D1 29                     ld      a, (N)
+ 534  226C CD A9 22                     call    Spin
+ 535  226F 21 A8 2C                     ld      hl, Buf
+ 536  2272 01 1F 02                     ld      bc, SECT
+ 537  2275 CD A2 20                     call    Read
+ 538  2278 21 E1 FD                     ld      hl, -SECT
+ 539  227B 19                           add     hl, de
+ 540  227C 30 22                        jr      nc, .end                ; a short read
+ 541  227E 3A D1 29                     ld      a, (N)
+ 542  2281 CD D2 21                     call    Keep
+ 543  2284 21 D1 29                     ld      hl, N
+ 544  2287 34                           inc     (hl)
+ 545  2288 7E                           ld      a, (hl)
+ 546  2289 FE FE                        cp      NSECT
+ 547  228B 38 DC                        jr      c, .loop
+ 548  228D                              ; the byte after the last sector
+ 549  228D 21 A8 2C                     ld      hl, Buf
+ 550  2290 01 01 00                     ld      bc, 1
+ 551  2293 CD A2 20                     call    Read
+ 552  2296 7A                           ld      a, d
+ 553  2297 B3                           or      e
+ 554  2298 28 06                        jr      z, .end
+ 555  229A 3A A8 2C                     ld      a, (Buf)
+ 556  229D 32 D5 29                     ld      (Wp), a
+ 557  22A0              .end:
+ 558  22A0 CD AF 22                     call    Unspin
+ 559  22A3 CD D2 22                     call    Master
+ 560  22A6 C3 DD 23                     jp      Mark
+ 561  22A9
+ 562  22A9              ;  progress mark for sector A, as SHOW-PROGRESS: one of ")+-/" then a
+ 563  22A9              ;  backspace, so the catalogue starts where the mark was
+ 564  22A9              Spin:
+ 565  22A9 E6 06                        and     6
+ 566  22AB C6 29                        add     a, ')'
+ 567  22AD 18 02                        jr      Mark_On_Screen
+ 568  22AF
+ 569  22AF              ;  wipe the last mark, as MDR-UNSPIN
+ 570  22AF              Unspin:
+ 571  22AF 3E 20                        ld      a, ' '
+ 572  22B1              ;  print A and a backspace on the screen, whatever the current stream;
+ 573  22B1              ;  as SHOW-PROGRESS does with 2 SELECT ... DEVICE @ SELECT, the channel
+ 574  22B1              ;  in use is put back afterwards. Channel S is taken straight from the
+ 575  22B1              ;  table, not through stream 2, which may be redirected to a file
+ 576  22B1              ;  (OPEN # 2,"o>cat.txt" before .mdr)
+ 577  22B1              Mark_On_Screen:
+ 578  22B1 2A 51 5C                     ld      hl, (CURCHL)
+ 579  22B4 22 CF 29                     ld      (Saved_Ch), hl
+ 580  22B7 F5                           push    af
+ 581  22B8 2A 4F 5C                     ld      hl, (CHANS)
+ 582  22BB 11 05 00                     ld      de, 5                   ; K, then S: 5 bytes each
+ 583  22BE 19                           add     hl, de
+ 584  22BF DF                           rst     $18
+ 585  22C0 15 16                        dw      $1615                   ; CHAN-FLAG: channel S
+ 586  22C2 F1                           pop     af
+ 587  22C3 CD 2A 24                     call    Emit
+ 588  22C6 3E 08                        ld      a, 8                    ; backspace
+ 589  22C8 CD 2A 24                     call    Emit
+ 590  22CB 2A CF 29                     ld      hl, (Saved_Ch)
+ 591  22CE DF                           rst     $18
+ 592  22CF 15 16                        dw      $1615                   ; CHAN-FLAG: back to HL
+ 593  22D1 C9                           ret
+ 594  22D2
+ 595  22D2              ;  the label met most often, the first in name order on a tie
+ 596  22D2              Master:
+ 597  22D2 AF                           xor     a
+ 598  22D3 32 D3 29                     ld      (Ml), a
+ 599  22D6 0E 01                        ld      c, 1
+ 600  22D8              .loop:
+ 601  22D8 3A D2 29                     ld      a, (Nlab)
+ 602  22DB B9                           cp      c
+ 603  22DC 28 33                        jr      z, .copy
+ 604  22DE 38 31                        jr      c, .copy
+ 605  22E0 C5                           push    bc
+ 606  22E1 79                           ld      a, c
+ 607  22E2 CD C6 21                     call    Lab_Count
+ 608  22E5 E5                           push    hl
+ 609  22E6 3A D3 29                     ld      a, (Ml)
+ 610  22E9 CD C6 21                     call    Lab_Count
+ 611  22EC EB                           ex      de, hl                  ; DE = count of Ml
+ 612  22ED E1                           pop     hl                      ; HL = count of i
+ 613  22EE A7                           and     a
+ 614  22EF ED 52                        sbc     hl, de
+ 615  22F1 C1                           pop     bc
+ 616  22F2 38 1A                        jr      c, .next                ; fewer
+ 617  22F4 20 14                        jr      nz, .take               ; more
+ 618  22F6 C5                           push    bc
+ 619  22F7 79                           ld      a, c
+ 620  22F8 CD 73 21                     call    Lab
+ 621  22FB E5                           push    hl
+ 622  22FC 3A D3 29                     ld      a, (Ml)
+ 623  22FF CD 73 21                     call    Lab
+ 624  2302 EB                           ex      de, hl
+ 625  2303 E1                           pop     hl
+ 626  2304 CD 1D 21                     call    Cmp10                   ; lab i < lab Ml ?
+ 627  2307 C1                           pop     bc
+ 628  2308 30 04                        jr      nc, .next
+ 629  230A              .take:
+ 630  230A 79                           ld      a, c
+ 631  230B 32 D3 29                     ld      (Ml), a
+ 632  230E              .next:
+ 633  230E 0C                           inc     c
+ 634  230F 18 C7                        jr      .loop
+ 635  2311              .copy:
+ 636  2311 21 F0 29                     ld      hl, Mlab
+ 637  2314 06 0A                        ld      b, 10
+ 638  2316              .blank:
+ 639  2316 36 20                        ld      (hl), ' '
+ 640  2318 23                           inc     hl
+ 641  2319 10 FB                        djnz    .blank
+ 642  231B 3A D2 29                     ld      a, (Nlab)
+ 643  231E A7                           and     a
+ 644  231F C8                           ret     z
+ 645  2320 3A D3 29                     ld      a, (Ml)
+ 646  2323 CD 73 21                     call    Lab
+ 647  2326 11 F0 29                     ld      de, Mlab
+ 648  2329 01 0A 00                     ld      bc, 10
+ 649  232C ED B0                        ldir
+ 650  232E C9                           ret
+ 651  232F
+ 652  232F              ;  entry C has status A and the name of entry Ii: Z
+ 653  232F              Same:
+ 654  232F 47                           ld      b, a
+ 655  2330 79                           ld      a, c
+ 656  2331 CD 17 21                     call    Status_Of
+ 657  2334 B8                           cp      b
+ 658  2335 C0                           ret     nz
+ 659  2336 C5                           push    bc
+ 660  2337 79                           ld      a, c
+ 661  2338 CD 0D 21                     call    Name
+ 662  233B E5                           push    hl
+ 663  233C 3A DA 29                     ld      a, (Ii)
+ 664  233F CD 0D 21                     call    Name
+ 665  2342 D1                           pop     de
+ 666  2343 CD 1D 21                     call    Cmp10
+ 667  2346 C1                           pop     bc
+ 668  2347 C9                           ret
+ 669  2348
+ 670  2348              ;  no entry before Ii has status St and the name of Ii: Z
+ 671  2348              First:
+ 672  2348 0E 00                        ld      c, 0
+ 673  234A              .loop:
+ 674  234A 3A DA 29                     ld      a, (Ii)
+ 675  234D B9                           cp      c
+ 676  234E C8                           ret     z
+ 677  234F 3A D7 29                     ld      a, (St)
+ 678  2352 CD 2F 23                     call    Same
+ 679  2355 28 03                        jr      z, .no
+ 680  2357 0C                           inc     c
+ 681  2358 18 F0                        jr      .loop
+ 682  235A              .no:
+ 683  235A F6 01                        or      1                       ; NZ
+ 684  235C C9                           ret
+ 685  235D
+ 686  235D              ;  some used entry with the name of Ii holds record 0: Z
+ 687  235D              Rec0:
+ 688  235D 0E 00                        ld      c, 0
+ 689  235F              .loop:
+ 690  235F 3A D1 29                     ld      a, (N)
+ 691  2362 B9                           cp      c
+ 692  2363 28 14                        jr      z, .no
+ 693  2365 3E 01                        ld      a, 1
+ 694  2367 CD 2F 23                     call    Same
+ 695  236A 20 0A                        jr      nz, .next
+ 696  236C 79                           ld      a, c
+ 697  236D CD FF 20                     call    Entry
+ 698  2370 23                           inc     hl
+ 699  2371 23                           inc     hl
+ 700  2372 23                           inc     hl
+ 701  2373 7E                           ld      a, (hl)
+ 702  2374 A7                           and     a
+ 703  2375 C8                           ret     z
+ 704  2376              .next:
+ 705  2376 0C                           inc     c
+ 706  2377 18 E6                        jr      .loop
+ 707  2379              .no:
+ 708  2379 F6 01                        or      1
+ 709  237B C9                           ret
+ 710  237C
+ 711  237C              ;  HL = how many entries have status St and the name of Ii
+ 712  237C              Cnt:
+ 713  237C 21 00 00                     ld      hl, 0
+ 714  237F 0E 00                        ld      c, 0
+ 715  2381              .loop:
+ 716  2381 3A D1 29                     ld      a, (N)
+ 717  2384 B9                           cp      c
+ 718  2385 C8                           ret     z
+ 719  2386 E5                           push    hl
+ 720  2387 3A D7 29                     ld      a, (St)
+ 721  238A CD 2F 23                     call    Same
+ 722  238D E1                           pop     hl
+ 723  238E 20 01                        jr      nz, .next
+ 724  2390 23                           inc     hl
+ 725  2391              .next:
+ 726  2391 0C                           inc     c
+ 727  2392 18 ED                        jr      .loop
+ 728  2394
+ 729  2394              ;  DEHL = bytes held by the used entries with the name of Ii
+ 730  2394              Size:
+ 731  2394 21 00 00                     ld      hl, 0
+ 732  2397 22 E8 29                     ld      (Acc), hl
+ 733  239A 22 EA 29                     ld      (Acc + 2), hl
+ 734  239D 0E 00                        ld      c, 0
+ 735  239F              .loop:
+ 736  239F 3A D1 29                     ld      a, (N)
+ 737  23A2 B9                           cp      c
+ 738  23A3 28 18                        jr      z, .done
+ 739  23A5 3E 01                        ld      a, 1
+ 740  23A7 CD 2F 23                     call    Same
+ 741  23AA 20 0E                        jr      nz, .next
+ 742  23AC 79                           ld      a, c
+ 743  23AD CD FF 20                     call    Entry
+ 744  23B0 11 04 00                     ld      de, 4
+ 745  23B3 19                           add     hl, de
+ 746  23B4 5E                           ld      e, (hl)
+ 747  23B5 23                           inc     hl
+ 748  23B6 56                           ld      d, (hl)
+ 749  23B7 CD C5 23                     call    Acc_Add
+ 750  23BA              .next:
+ 751  23BA 0C                           inc     c
+ 752  23BB 18 E2                        jr      .loop
+ 753  23BD              .done:
+ 754  23BD 2A E8 29                     ld      hl, (Acc)
+ 755  23C0 ED 5B EA 29                  ld      de, (Acc + 2)
+ 756  23C4 C9                           ret
+ 757  23C5
+ 758  23C5              ;  Acc += DE
+ 759  23C5              Acc_Add:
+ 760  23C5 2A E8 29                     ld      hl, (Acc)
+ 761  23C8 19                           add     hl, de
+ 762  23C9 22 E8 29                     ld      (Acc), hl
+ 763  23CC D0                           ret     nc
+ 764  23CD 2A EA 29                     ld      hl, (Acc + 2)
+ 765  23D0 23                           inc     hl
+ 766  23D1 22 EA 29                     ld      (Acc + 2), hl
+ 767  23D4 C9                           ret
+ 768  23D5
+ 769  23D5              ;  HL = group byte of entry A
+ 770  23D5              Grp:
+ 771  23D5 21 AA 2B                     ld      hl, Flg + NSECT
+ 772  23D8 85                           add     a, l
+ 773  23D9 6F                           ld      l, a
+ 774  23DA D0                           ret     nc
+ 775  23DB 24                           inc     h
+ 776  23DC C9                           ret
+ 777  23DD
+ 778  23DD              ;  choose the entry that stands for each file: record 0, or the first
+ 779  23DD              ;  entry of a file that has lost it (group 1, or 2 if 0 bytes long);
+ 780  23DD              ;  and the first entry of each erased file (group 4)
+ 781  23DD              Mark:
+ 782  23DD AF                           xor     a
+ 783  23DE              .loop:
+ 784  23DE 32 DA 29                     ld      (Ii), a
+ 785  23E1 21 D1 29                     ld      hl, N
+ 786  23E4 BE                           cp      (hl)
+ 787  23E5 C8                           ret     z
+ 788  23E6 CD 17 21                     call    Status_Of
+ 789  23E9 FE 01                        cp      1
+ 790  23EB 20 23                        jr      nz, .free
+ 791  23ED 23                           inc     hl
+ 792  23EE 23                           inc     hl
+ 793  23EF 7E                           ld      a, (hl)                 ; RECNUM
+ 794  23F0 A7                           and     a
+ 795  23F1 28 0F                        jr      z, .file
+ 796  23F3 3E 01                        ld      a, 1
+ 797  23F5 32 D7 29                     ld      (St), a
+ 798  23F8 CD 48 23                     call    First
+ 799  23FB 20 27                        jr      nz, .next
+ 800  23FD CD 5D 23                     call    Rec0
+ 801  2400 28 22                        jr      z, .next
+ 802  2402              .file:
+ 803  2402 CD 94 23                     call    Size
+ 804  2405 7C                           ld      a, h
+ 805  2406 B5                           or      l
+ 806  2407 B2                           or      d
+ 807  2408 B3                           or      e
+ 808  2409 06 01                        ld      b, 1
+ 809  240B 20 10                        jr      nz, .set
+ 810  240D 04                           inc     b
+ 811  240E 18 0D                        jr      .set
+ 812  2410              .free:
+ 813  2410 A7                           and     a
+ 814  2411 20 11                        jr      nz, .next
+ 815  2413 32 D7 29                     ld      (St), a
+ 816  2416 CD 48 23                     call    First
+ 817  2419 20 09                        jr      nz, .next
+ 818  241B 06 04                        ld      b, 4
+ 819  241D              .set:
+ 820  241D 3A DA 29                     ld      a, (Ii)
+ 821  2420 CD D5 23                     call    Grp
+ 822  2423 70                           ld      (hl), b
+ 823  2424              .next:
+ 824  2424 3A DA 29                     ld      a, (Ii)
+ 825  2427 3C                           inc     a
+ 826  2428 18 B4                        jr      .loop
+ 827  242A
+ 828  242A              ;  ______________________________________________________________________
+ 829  242A              ;
+ 830  242A              ;  printing
+ 831  242A
+ 832  242A              Emit:
+ 833  242A E5                           push    hl
+ 834  242B D5                           push    de
+ 835  242C C5                           push    bc
+ 836  242D DD E5                        push    ix
+ 837  242F D7                           rst     $10
+ 838  2430 DD E1                        pop     ix
+ 839  2432 C1                           pop     bc
+ 840  2433 D1                           pop     de
+ 841  2434 E1                           pop     hl
+ 842  2435 C9                           ret
+ 843  2436
+ 844  2436              Cr:
+ 845  2436 3E 0D                        ld      a, $0D
+ 846  2438 18 F0                        jr      Emit
+ 847  243A
+ 848  243A              Space:
+ 849  243A 3E 20                        ld      a, ' '
+ 850  243C 18 EC                        jr      Emit
+ 851  243E
+ 852  243E              ;  B spaces
+ 853  243E              Spaces:
+ 854  243E CD 3A 24                     call    Space
+ 855  2441 10 FB                        djnz    Spaces
+ 856  2443 C9                           ret
+ 857  2444
+ 858  2444              ;  type the z-string at HL
+ 859  2444              Type_Z:
+ 860  2444 7E                           ld      a, (hl)
+ 861  2445 A7                           and     a
+ 862  2446 C8                           ret     z
+ 863  2447 CD 2A 24                     call    Emit
+ 864  244A 23                           inc     hl
+ 865  244B 18 F7                        jr      Type_Z
+ 866  244D
+ 867  244D              ;  the 10 bytes of a name at HL, a control code as a space
+ 868  244D              Type_Name:
+ 869  244D 06 0A                        ld      b, 10
+ 870  244F              .loop:
+ 871  244F 7E                           ld      a, (hl)
+ 872  2450 FE 90                        cp      $90
+ 873  2452 38 06                        jr      c, .lo
+ 874  2454 E6 7F                        and     $7F
+ 875  2456 FE 20                        cp      ' '
+ 876  2458 38 09                        jr      c, .skip                ; as EMIT: not printed
+ 877  245A              .lo:
+ 878  245A FE 20                        cp      ' '
+ 879  245C 30 02                        jr      nc, .out
+ 880  245E 3E 20                        ld      a, ' '
+ 881  2460              .out:
+ 882  2460 CD 2A 24                     call    Emit
+ 883  2463              .skip:
+ 884  2463 23                           inc     hl
+ 885  2464 10 E9                        djnz    .loop
+ 886  2466 C9                           ret
+ 887  2467
+ 888  2467              ;  DEHL as decimal, right aligned in C columns, padded with A
+ 889  2467              Num:
+ 890  2467 32 E1 29                     ld      (Pad), a
+ 891  246A C5                           push    bc
+ 892  246B DD 21 4C 2A                  ld      ix, Digits_End
+ 893  246F 06 00                        ld      b, 0                    ; digits
+ 894  2471              .div:
+ 895  2471 C5                           push    bc
+ 896  2472 06 20                        ld      b, 32
+ 897  2474 AF                           xor     a
+ 898  2475              .bit:
+ 899  2475 29                           add     hl, hl
+ 900  2476 CB 13                        rl      e
+ 901  2478 CB 12                        rl      d
+ 902  247A 17                           rla
+ 903  247B FE 0A                        cp      10
+ 904  247D 38 03                        jr      c, .z
+ 905  247F D6 0A                        sub     10
+ 906  2481 2C                           inc     l
+ 907  2482              .z:
+ 908  2482 10 F1                        djnz    .bit
+ 909  2484 C1                           pop     bc
+ 910  2485 C6 30                        add     a, '0'
+ 911  2487 DD 2B                        dec     ix
+ 912  2489 DD 77 00                     ld      (ix+0), a
+ 913  248C 04                           inc     b
+ 914  248D 7C                           ld      a, h
+ 915  248E B5                           or      l
+ 916  248F B2                           or      d
+ 917  2490 B3                           or      e
+ 918  2491 20 DE                        jr      nz, .div
+ 919  2493 D1                           pop     de                      ; E = width
+ 920  2494 7B                           ld      a, e
+ 921  2495 90                           sub     b
+ 922  2496 38 0D                        jr      c, .digits
+ 923  2498 28 0B                        jr      z, .digits
+ 924  249A              .pad:
+ 925  249A F5                           push    af
+ 926  249B 3A E1 29                     ld      a, (Pad)
+ 927  249E CD 2A 24                     call    Emit
+ 928  24A1 F1                           pop     af
+ 929  24A2 3D                           dec     a
+ 930  24A3 20 F5                        jr      nz, .pad
+ 931  24A5              .digits:
+ 932  24A5 DD 7E 00                     ld      a, (ix+0)
+ 933  24A8 CD 2A 24                     call    Emit
+ 934  24AB DD 23                        inc     ix
+ 935  24AD 10 F6                        djnz    .digits
+ 936  24AF C9                           ret
+ 937  24B0
+ 938  24B0              ;  HL as decimal in C columns, blank padded
+ 939  24B0              Num16:
+ 940  24B0 11 00 00                     ld      de, 0
+ 941  24B3 3E 20                        ld      a, ' '
+ 942  24B5 18 B0                        jr      Num
+ 943  24B7
+ 944  24B7              ;  DEHL as decimal in C columns, blank padded
+ 945  24B7              Num32:
+ 946  24B7 3E 20                        ld      a, ' '
+ 947  24B9 18 AC                        jr      Num
+ 948  24BB
+ 949  24BB              ;  A as three digits, zero padded
+ 950  24BB              Num3:
+ 951  24BB 6F                           ld      l, a
+ 952  24BC 26 00                        ld      h, 0
+ 953  24BE 11 00 00                     ld      de, 0
+ 954  24C1 0E 03                        ld      c, 3
+ 955  24C3 3E 30                        ld      a, '0'
+ 956  24C5 18 A0                        jr      Num
+ 957  24C7
+ 958  24C7              ;  the kind A, 0-5, as 4 letters
+ 959  24C7              Type_Kind:
+ 960  24C7 87                           add     a, a
+ 961  24C8 87                           add     a, a
+ 962  24C9 21 FF 28                     ld      hl, Txt_Kinds
+ 963  24CC 85                           add     a, l
+ 964  24CD 6F                           ld      l, a
+ 965  24CE 30 01                        jr      nc, .nc
+ 966  24D0 24                           inc     h
+ 967  24D1              .nc:
+ 968  24D1 06 04                        ld      b, 4
+ 969  24D3              .loop:
+ 970  24D3 7E                           ld      a, (hl)
+ 971  24D4 CD 2A 24                     call    Emit
+ 972  24D7 23                           inc     hl
+ 973  24D8 10 F9                        djnz    .loop
+ 974  24DA C9                           ret
+ 975  24DB
+ 976  24DB              ;  ______________________________________________________________________
+ 977  24DB              ;
+ 978  24DB              ;  the catalogue
+ 979  24DB
+ 980  24DB              ;  the label, the write protection, every label when there are several
+ 981  24DB              Header:
+ 982  24DB 21 A4 28                     ld      hl, Txt_Header
+ 983  24DE CD 44 24                     call    Type_Z
+ 984  24E1 21 F0 29                     ld      hl, Mlab
+ 985  24E4 CD 4D 24                     call    Type_Name
+ 986  24E7 3A D5 29                     ld      a, (Wp)
+ 987  24EA A7                           and     a
+ 988  24EB 28 06                        jr      z, .labels
+ 989  24ED 21 AD 28                     ld      hl, Txt_Wprot
+ 990  24F0 CD 44 24                     call    Type_Z
+ 991  24F3              .labels:
+ 992  24F3 3A D2 29                     ld      a, (Nlab)
+ 993  24F6 FE 02                        cp      2
+ 994  24F8 38 3C                        jr      c, .end
+ 995  24FA AF                           xor     a
+ 996  24FB              .loop:
+ 997  24FB 32 DD 29                     ld      (Rk), a
+ 998  24FE CD 5F 25                     call    Ranked
+ 999  2501 32 D8 29                     ld      (Cur), a
+1000  2504 CD 36 24                     call    Cr
+1001  2507 06 08                        ld      b, 8
+1002  2509 CD 3E 24                     call    Spaces
+1003  250C 3A D8 29                     ld      a, (Cur)
+1004  250F CD 73 21                     call    Lab
+1005  2512 CD 4D 24                     call    Type_Name
+1006  2515 21 C0 28                     ld      hl, Txt_Open
+1007  2518 CD 44 24                     call    Type_Z
+1008  251B 3A D8 29                     ld      a, (Cur)
+1009  251E CD C6 21                     call    Lab_Count
+1010  2521 0E 00                        ld      c, 0
+1011  2523 CD B0 24                     call    Num16
+1012  2526 21 C3 28                     ld      hl, Txt_Times
+1013  2529 CD 44 24                     call    Type_Z
+1014  252C 3A DD 29                     ld      a, (Rk)
+1015  252F 3C                           inc     a
+1016  2530 21 D2 29                     ld      hl, Nlab
+1017  2533 BE                           cp      (hl)
+1018  2534 38 C5                        jr      c, .loop
+1019  2536              .end:
+1020  2536 C3 36 24                     jp      Cr
+1021  2539
+1022  2539              ;  A = the rank of label slot A in name order
+1023  2539              Rank:
+1024  2539 32 D9 29                     ld      (Cur2), a
+1025  253C 0E 00                        ld      c, 0                    ; slot j
+1026  253E 06 00                        ld      b, 0                    ; rank
+1027  2540              .loop:
+1028  2540 3A D2 29                     ld      a, (Nlab)
+1029  2543 B9                           cp      c
+1030  2544 78                           ld      a, b
+1031  2545 C8                           ret     z
+1032  2546 C5                           push    bc
+1033  2547 79                           ld      a, c
+1034  2548 CD 73 21                     call    Lab
+1035  254B E5                           push    hl
+1036  254C 3A D9 29                     ld      a, (Cur2)
+1037  254F CD 73 21                     call    Lab
+1038  2552 D1                           pop     de
+1039  2553 CD 1D 21                     call    Cmp10                   ; lab i vs lab j
+1040  2556 C1                           pop     bc
+1041  2557 28 03                        jr      z, .next
+1042  2559 38 01                        jr      c, .next
+1043  255B 04                           inc     b                       ; lab i > lab j
+1044  255C              .next:
+1045  255C 0C                           inc     c
+1046  255D 18 E1                        jr      .loop
+1047  255F
+1048  255F              ;  A = the label slot whose rank is Rk (0 if none)
+1049  255F              Ranked:
+1050  255F 0E 00                        ld      c, 0
+1051  2561              .loop:
+1052  2561 3A D2 29                     ld      a, (Nlab)
+1053  2564 B9                           cp      c
+1054  2565 28 0F                        jr      z, .none
+1055  2567 C5                           push    bc
+1056  2568 79                           ld      a, c
+1057  2569 CD 39 25                     call    Rank
+1058  256C C1                           pop     bc
+1059  256D 21 DD 29                     ld      hl, Rk
+1060  2570 BE                           cp      (hl)
+1061  2571 79                           ld      a, c
+1062  2572 C8                           ret     z
+1063  2573 0C                           inc     c
+1064  2574 18 EB                        jr      .loop
+1065  2576              .none:
+1066  2576 AF                           xor     a
+1067  2577 C9                           ret
+1068  2578
+1069  2578              ;  the name of entry C sorts after the one listed last (Prev): NZ
+1070  2578              After_Cmp:
+1071  2578 79                           ld      a, c
+1072  2579 CD 0D 21                     call    Name
+1073  257C E5                           push    hl
+1074  257D 3A DF 29                     ld      a, (Prev)
+1075  2580 CD 0D 21                     call    Name
+1076  2583 D1                           pop     de
+1077  2584 CD 1D 21                     call    Cmp10                   ; prev < this: C
+1078  2587 3E 00                        ld      a, 0
+1079  2589 17                           rla                             ; A = 1 if after
+1080  258A A7                           and     a                       ; NZ if after
+1081  258B C9                           ret
+1082  258C
+1083  258C              ;  A = next entry to list in name order, 255 when none is left;
+1084  258C              ;  the files are those whose group is in Sel
+1085  258C              Next:
+1086  258C 3E FF                        ld      a, 255
+1087  258E 32 E0 29                     ld      (Best), a
+1088  2591 0E 00                        ld      c, 0
+1089  2593              .loop:
+1090  2593 3A D1 29                     ld      a, (N)
+1091  2596 B9                           cp      c
+1092  2597 28 38                        jr      z, .done
+1093  2599 79                           ld      a, c
+1094  259A CD D5 23                     call    Grp
+1095  259D 3A DE 29                     ld      a, (Sel)
+1096  25A0 A6                           and     (hl)
+1097  25A1 28 2B                        jr      z, .next
+1098  25A3 3A DF 29                     ld      a, (Prev)
+1099  25A6 3C                           inc     a
+1100  25A7 28 07                        jr      z, .after               ; none listed yet
+1101  25A9 C5                           push    bc
+1102  25AA CD 78 25                     call    After_Cmp
+1103  25AD C1                           pop     bc
+1104  25AE 28 1E                        jr      z, .next
+1105  25B0              .after:
+1106  25B0 3A E0 29                     ld      a, (Best)
+1107  25B3 3C                           inc     a
+1108  25B4 28 14                        jr      z, .take
+1109  25B6 C5                           push    bc
+1110  25B7 79                           ld      a, c
+1111  25B8 CD 0D 21                     call    Name
+1112  25BB E5                           push    hl
+1113  25BC 3A E0 29                     ld      a, (Best)
+1114  25BF CD 0D 21                     call    Name
+1115  25C2 EB                           ex      de, hl
+1116  25C3 E1                           pop     hl
+1117  25C4 CD 1D 21                     call    Cmp10                   ; this < best: C
+1118  25C7 C1                           pop     bc
+1119  25C8 30 04                        jr      nc, .next
+1120  25CA              .take:
+1121  25CA 79                           ld      a, c
+1122  25CB 32 E0 29                     ld      (Best), a
+1123  25CE              .next:
+1124  25CE 0C                           inc     c
+1125  25CF 18 C2                        jr      .loop
+1126  25D1              .done:
+1127  25D1 3A E0 29                     ld      a, (Best)
+1128  25D4 C9                           ret
+1129  25D5
+1130  25D5              ;  list in name order the files of the groups in A, a line each
+1131  25D5              List:
+1132  25D5 32 DE 29                     ld      (Sel), a
+1133  25D8 3E FF                        ld      a, 255
+1134  25DA 32 DF 29                     ld      (Prev), a
+1135  25DD              .loop:
+1136  25DD CD 8C 25                     call    Next
+1137  25E0 FE FF                        cp      255
+1138  25E2 C8                           ret     z
+1139  25E3 F5                           push    af
+1140  25E4 CD 1A 27                     call    Line
+1141  25E7 F1                           pop     af
+1142  25E8 32 DF 29                     ld      (Prev), a
+1143  25EB 18 F0                        jr      .loop
+1144  25ED
+1145  25ED              ;  read the 9 bytes that open record 0 of entry A into Buf
+1146  25ED              Detail:
+1147  25ED 1E 1E                        ld      e, 30
+1148  25EF CD B0 20                     call    Seek
+1149  25F2 21 A8 2C                     ld      hl, Buf
+1150  25F5 01 09 00                     ld      bc, 9
+1151  25F8 C3 A2 20                     jp      Read
+1152  25FB
+1153  25FB              ;  K = kind of the file whose record 0 is entry Ii, detail in Buf
+1154  25FB              Kind:
+1155  25FB 3A DA 29                     ld      a, (Ii)
+1156  25FE CD FF 20                     call    Entry
+1157  2601 23                           inc     hl
+1158  2602 23                           inc     hl
+1159  2603 46                           ld      b, (hl)                 ; RECFLG
+1160  2604 23                           inc     hl
+1161  2605 23                           inc     hl
+1162  2606 7E                           ld      a, (hl)
+1163  2607 23                           inc     hl
+1164  2608 B6                           or      (hl)                    ; RECLEN
+1165  2609 0E 05                        ld      c, 5
+1166  260B 28 04                        jr      z, .header
+1167  260D CB 50                        bit     2, b
+1168  260F 28 22                        jr      z, .set
+1169  2611              .header:
+1170  2611 3A A8 2C                     ld      a, (Buf)
+1171  2614 FE 04                        cp      4
+1172  2616 30 1B                        jr      nc, .set
+1173  2618 4F                           ld      c, a
+1174  2619 FE 03                        cp      3
+1175  261B 20 16                        jr      nz, .set
+1176  261D 2A A9 2C                     ld      hl, (Buf + 1)
+1177  2620 11 00 1B                     ld      de, 6912
+1178  2623 A7                           and     a
+1179  2624 ED 52                        sbc     hl, de
+1180  2626 20 0B                        jr      nz, .set
+1181  2628 2A AB 2C                     ld      hl, (Buf + 3)
+1182  262B 11 00 40                     ld      de, 16384
+1183  262E ED 52                        sbc     hl, de
+1184  2630 20 01                        jr      nz, .set
+1185  2632 0C                           inc     c
+1186  2633              .set:
+1187  2633 79                           ld      a, c
+1188  2634 32 DB 29                     ld      (K), a
+1189  2637 C9                           ret
+1190  2638
+1191  2638              ;  the sector numbers of the file Ii with status St, from the highest:
+1192  2638              ;  eight at most
+1193  2638              Sects:
+1194  2638 21 00 01                     ld      hl, 256
+1195  263B 22 E4 29                     ld      (Last), hl
+1196  263E AF                           xor     a
+1197  263F              .loop:
+1198  263F 32 DC 29                     ld      (Kk), a
+1199  2642 CD 6A 26                     call    Maxb
+1200  2645 38 22                        jr      c, .end
+1201  2647 3A DC 29                     ld      a, (Kk)
+1202  264A FE 08                        cp      8
+1203  264C 28 15                        jr      z, .more
+1204  264E A7                           and     a
+1205  264F 28 05                        jr      z, .first
+1206  2651 3E 2C                        ld      a, ','
+1207  2653 CD 2A 24                     call    Emit
+1208  2656              .first:
+1209  2656 7D                           ld      a, l
+1210  2657 22 E4 29                     ld      (Last), hl
+1211  265A CD BB 24                     call    Num3
+1212  265D 3A DC 29                     ld      a, (Kk)
+1213  2660 3C                           inc     a
+1214  2661 18 DC                        jr      .loop
+1215  2663              .more:
+1216  2663 21 17 29                     ld      hl, Txt_More
+1217  2666 C3 44 24                     jp      Type_Z
+1218  2669              .end:
+1219  2669 C9                           ret
+1220  266A
+1221  266A              ;  HL = the highest sector number below Last among the entries with
+1222  266A              ;  status St and the name of Ii; Fc if none
+1223  266A              Maxb:
+1224  266A 21 FF FF                     ld      hl, -1
+1225  266D 22 E6 29                     ld      (Best16), hl
+1226  2670 0E 00                        ld      c, 0
+1227  2672              .loop:
+1228  2672 3A D1 29                     ld      a, (N)
+1229  2675 B9                           cp      c
+1230  2676 28 2C                        jr      z, .done
+1231  2678 3A D7 29                     ld      a, (St)
+1232  267B CD 2F 23                     call    Same
+1233  267E 20 21                        jr      nz, .next
+1234  2680 79                           ld      a, c
+1235  2681 CD FF 20                     call    Entry
+1236  2684 5E                           ld      e, (hl)
+1237  2685 16 00                        ld      d, 0                    ; DE = HDNUMB
+1238  2687 2A E4 29                     ld      hl, (Last)
+1239  268A A7                           and     a
+1240  268B ED 52                        sbc     hl, de                  ; DE < Last ?
+1241  268D 28 12                        jr      z, .next
+1242  268F 38 10                        jr      c, .next
+1243  2691 2A E6 29                     ld      hl, (Best16)
+1244  2694 CB 7C                        bit     7, h
+1245  2696 20 05                        jr      nz, .take
+1246  2698 A7                           and     a
+1247  2699 ED 52                        sbc     hl, de                  ; DE > best ?
+1248  269B 30 04                        jr      nc, .next
+1249  269D              .take:
+1250  269D ED 53 E6 29                  ld      (Best16), de
+1251  26A1              .next:
+1252  26A1 0C                           inc     c
+1253  26A2 18 CE                        jr      .loop
+1254  26A4              .done:
+1255  26A4 2A E6 29                     ld      hl, (Best16)
+1256  26A7 CB 7C                        bit     7, h
+1257  26A9 37                           scf
+1258  26AA C0                           ret     nz
+1259  26AB A7                           and     a
+1260  26AC C9                           ret
+1261  26AD
+1262  26AD              ;  a file that has lost its record 0: type Bad!, 512 bytes a sector
+1263  26AD              Lost:
+1264  26AD 21 1D 29                     ld      hl, Txt_Bad
+1265  26B0 CD 44 24                     call    Type_Z
+1266  26B3 3E 01                        ld      a, 1
+1267  26B5 32 D7 29                     ld      (St), a
+1268  26B8 CD 7C 23                     call    Cnt
+1269  26BB 55                           ld      d, l                    ; DEHL = count * 512
+1270  26BC 5C                           ld      e, h
+1271  26BD 65                           ld      h, l
+1272  26BE 2E 00                        ld      l, 0
+1273  26C0 7C                           ld      a, h
+1274  26C1 87                           add     a, a
+1275  26C2 67                           ld      h, a
+1276  26C3 CB 13                        rl      e
+1277  26C5 7B                           ld      a, e
+1278  26C6 16 00                        ld      d, 0
+1279  26C8 5F                           ld      e, a
+1280  26C9 0E 08                        ld      c, 8
+1281  26CB CD B7 24                     call    Num32
+1282  26CE CD 3A 24                     call    Space
+1283  26D1 3A DA 29                     ld      a, (Ii)
+1284  26D4 CD 0D 21                     call    Name
+1285  26D7 C3 4D 24                     jp      Type_Name
+1286  26DA
+1287  26DA              ;  type, length and name of the file whose record 0 is entry Ii
+1288  26DA              File:
+1289  26DA 3A DA 29                     ld      a, (Ii)
+1290  26DD CD ED 25                     call    Detail
+1291  26E0 CD FB 25                     call    Kind
+1292  26E3 CD 94 23                     call    Size
+1293  26E6 22 EC 29                     ld      (Sz), hl
+1294  26E9 ED 53 EE 29                  ld      (Sz + 2), de
+1295  26ED 3A DB 29                     ld      a, (K)
+1296  26F0 CD C7 24                     call    Type_Kind
+1297  26F3 3A DB 29                     ld      a, (K)
+1298  26F6 FE 05                        cp      5
+1299  26F8 28 08                        jr      z, .sz
+1300  26FA 2A A9 2C                     ld      hl, (Buf + 1)
+1301  26FD 11 00 00                     ld      de, 0
+1302  2700 18 07                        jr      .len
+1303  2702              .sz:
+1304  2702 2A EC 29                     ld      hl, (Sz)
+1305  2705 ED 5B EE 29                  ld      de, (Sz + 2)
+1306  2709              .len:
+1307  2709 0E 08                        ld      c, 8
+1308  270B CD B7 24                     call    Num32
+1309  270E CD 3A 24                     call    Space
+1310  2711 3A DA 29                     ld      a, (Ii)
+1311  2714 CD 0D 21                     call    Name
+1312  2717 C3 4D 24                     jp      Type_Name
+1313  271A
+1314  271A              ;  one line of the catalogue: the file that entry A stands for
+1315  271A              Line:
+1316  271A 32 DA 29                     ld      (Ii), a
+1317  271D CD 36 24                     call    Cr
+1318  2720 3A DA 29                     ld      a, (Ii)
+1319  2723 CD FF 20                     call    Entry
+1320  2726 23                           inc     hl
+1321  2727 23                           inc     hl
+1322  2728 23                           inc     hl
+1323  2729 7E                           ld      a, (hl)                 ; RECNUM
+1324  272A A7                           and     a
+1325  272B 28 0E                        jr      z, .file
+1326  272D CD AD 26                     call    Lost
+1327  2730 CD 3A 24                     call    Space
+1328  2733 3E 01                        ld      a, 1
+1329  2735 32 D7 29                     ld      (St), a
+1330  2738 C3 38 26                     jp      Sects
+1331  273B              .file:
+1332  273B CD DA 26                     call    File
+1333  273E 3A DB 29                     ld      a, (K)
+1334  2741 FE 05                        cp      5
+1335  2743 C8                           ret     z
+1336  2744 2A AB 2C                     ld      hl, (Buf + 3)
+1337  2747 0E 07                        ld      c, 7
+1338  2749 CD B0 24                     call    Num16
+1339  274C 2A EC 29                     ld      hl, (Sz)
+1340  274F ED 5B EE 29                  ld      de, (Sz + 2)
+1341  2753 0E 07                        ld      c, 7
+1342  2755 CD B7 24                     call    Num32
+1343  2758 3A DB 29                     ld      a, (K)
+1344  275B A7                           and     a
+1345  275C 20 13                        jr      nz, .num
+1346  275E 2A AD 2C                     ld      hl, (Buf + 5)
+1347  2761 0E 07                        ld      c, 7
+1348  2763 CD B0 24                     call    Num16
+1349  2766 2A AF 2C                     ld      hl, (Buf + 7)
+1350  2769 CB 7C                        bit     7, h
+1351  276B C0                           ret     nz
+1352  276C 0E 07                        ld      c, 7
+1353  276E C3 B0 24                     jp      Num16
+1354  2771              .num:
+1355  2771 FE 01                        cp      1
+1356  2773 20 15                        jr      nz, .chr
+1357  2775 06 04                        ld      b, 4
+1358  2777 CD 3E 24                     call    Spaces
+1359  277A 3A AD 2C                     ld      a, (Buf + 5)
+1360  277D C6 40                        add     a, 64
+1361  277F E6 7F                        and     $7F
+1362  2781 CD 2A 24                     call    Emit
+1363  2784 21 27 29                     ld      hl, Txt_Paren
+1364  2787 C3 44 24                     jp      Type_Z
+1365  278A              .chr:
+1366  278A FE 02                        cp      2
+1367  278C C0                           ret     nz
+1368  278D 06 03                        ld      b, 3
+1369  278F CD 3E 24                     call    Spaces
+1370  2792 3A AD 2C                     ld      a, (Buf + 5)
+1371  2795 E6 7F                        and     $7F
+1372  2797 CD 2A 24                     call    Emit
+1373  279A 21 2A 29                     ld      hl, Txt_Dollar
+1374  279D C3 44 24                     jp      Type_Z
+1375  27A0
+1376  27A0              ;  the bad sectors, one a line; the highest is the tape junction
+1377  27A0              Bads:
+1378  27A0 0E 00                        ld      c, 0
+1379  27A2              .loop:
+1380  27A2 3A D1 29                     ld      a, (N)
+1381  27A5 B9                           cp      c
+1382  27A6 C8                           ret     z
+1383  27A7 79                           ld      a, c
+1384  27A8 CD 17 21                     call    Status_Of
+1385  27AB FE 02                        cp      2
+1386  27AD 20 35                        jr      nz, .next
+1387  27AF C5                           push    bc
+1388  27B0 CD 36 24                     call    Cr
+1389  27B3 21 22 29                     ld      hl, Txt_Bad_
+1390  27B6 CD 44 24                     call    Type_Z
+1391  27B9 21 00 02                     ld      hl, 512
+1392  27BC 0E 08                        ld      c, 8
+1393  27BE CD B0 24                     call    Num16
+1394  27C1 06 0D                        ld      b, 13
+1395  27C3 CD 3E 24                     call    Spaces
+1396  27C6 C1                           pop     bc
+1397  27C7 C5                           push    bc
+1398  27C8 79                           ld      a, c
+1399  27C9 CD FF 20                     call    Entry
+1400  27CC 7E                           ld      a, (hl)
+1401  27CD F5                           push    af
+1402  27CE 6F                           ld      l, a
+1403  27CF 26 00                        ld      h, 0
+1404  27D1 0E 00                        ld      c, 0
+1405  27D3 CD B0 24                     call    Num16
+1406  27D6 F1                           pop     af
+1407  27D7 21 D4 29                     ld      hl, Maxh
+1408  27DA BE                           cp      (hl)
+1409  27DB 20 06                        jr      nz, .nj
+1410  27DD 21 2E 29                     ld      hl, Txt_Junction
+1411  27E0 CD 44 24                     call    Type_Z
+1412  27E3              .nj:
+1413  27E3 C1                           pop     bc
+1414  27E4              .next:
+1415  27E4 0C                           inc     c
+1416  27E5 18 BB                        jr      .loop
+1417  27E7
+1418  27E7              ;  DEHL = 512 * the entries whose status is A
+1419  27E7              Count:
+1420  27E7 47                           ld      b, a
+1421  27E8 0E 00                        ld      c, 0
+1422  27EA 21 00 00                     ld      hl, 0
+1423  27ED              .loop:
+1424  27ED 3A D1 29                     ld      a, (N)
+1425  27F0 B9                           cp      c
+1426  27F1 28 0D                        jr      z, .done
+1427  27F3 E5                           push    hl
+1428  27F4 79                           ld      a, c
+1429  27F5 CD 17 21                     call    Status_Of
+1430  27F8 E1                           pop     hl
+1431  27F9 B8                           cp      b
+1432  27FA 20 01                        jr      nz, .next
+1433  27FC 23                           inc     hl
+1434  27FD              .next:
+1435  27FD 0C                           inc     c
+1436  27FE 18 ED                        jr      .loop
+1437  2800              .done:
+1438  2800                              ; HL * 512, HL < 256
+1439  2800 65                           ld      h, l
+1440  2801 2E 00                        ld      l, 0
+1441  2803 11 00 00                     ld      de, 0
+1442  2806 29                           add     hl, hl
+1443  2807 CB 13                        rl      e
+1444  2809 C9                           ret
+1445  280A
+1446  280A              ;  CR, DEHL in 12 columns, the text at BC, then DEHL as K in 4
+1447  280A              Total:
+1448  280A C5                           push    bc
+1449  280B E5                           push    hl
+1450  280C D5                           push    de
+1451  280D CD 36 24                     call    Cr
+1452  2810 0E 0C                        ld      c, 12
+1453  2812 CD B7 24                     call    Num32
+1454  2815 D1                           pop     de
+1455  2816 E1                           pop     hl
+1456  2817 C1                           pop     bc
+1457  2818 E5                           push    hl
+1458  2819 D5                           push    de
+1459  281A 60                           ld      h, b
+1460  281B 69                           ld      l, c
+1461  281C CD 44 24                     call    Type_Z
+1462  281F D1                           pop     de
+1463  2820 E1                           pop     hl
+1464  2821 01 00 02                     ld      bc, 512                 ; round to K
+1465  2824 09                           add     hl, bc
+1466  2825 30 01                        jr      nc, .nc
+1467  2827 13                           inc     de
+1468  2828              .nc:
+1469  2828 6C                           ld      l, h                    ; / 256
+1470  2829 63                           ld      h, e
+1471  282A 5A                           ld      e, d
+1472  282B 16 00                        ld      d, 0
+1473  282D CB 3B                        srl     e                       ; / 4
+1474  282F CB 1C                        rr      h
+1475  2831 CB 1D                        rr      l
+1476  2833 CB 3B                        srl     e
+1477  2835 CB 1C                        rr      h
+1478  2837 CB 1D                        rr      l
+1479  2839 0E 04                        ld      c, 4                    ; 12+13+4+2 = 31 columns:
+1480  283B CD B7 24                     call    Num32                   ; fits LAYER 0 (<= 127 K)
+1481  283E 21 67 29                     ld      hl, Txt_K
+1482  2841 C3 44 24                     jp      Type_Z
+1483  2844
+1484  2844              ;  the totals
+1485  2844              Totals:
+1486  2844 21 00 00                     ld      hl, 0
+1487  2847 22 E8 29                     ld      (Acc), hl
+1488  284A 22 EA 29                     ld      (Acc + 2), hl
+1489  284D 0E 00                        ld      c, 0
+1490  284F              .loop:
+1491  284F 3A D1 29                     ld      a, (N)
+1492  2852 B9                           cp      c
+1493  2853 28 19                        jr      z, .used
+1494  2855 79                           ld      a, c
+1495  2856 CD 17 21                     call    Status_Of
+1496  2859 FE 01                        cp      1
+1497  285B 20 0E                        jr      nz, .next
+1498  285D 79                           ld      a, c
+1499  285E CD FF 20                     call    Entry
+1500  2861 11 04 00                     ld      de, 4
+1501  2864 19                           add     hl, de
+1502  2865 5E                           ld      e, (hl)
+1503  2866 23                           inc     hl
+1504  2867 56                           ld      d, (hl)
+1505  2868 CD C5 23                     call    Acc_Add
+1506  286B              .next:
+1507  286B 0C                           inc     c
+1508  286C 18 E1                        jr      .loop
+1509  286E              .used:
+1510  286E 2A E8 29                     ld      hl, (Acc)
+1511  2871 ED 5B EA 29                  ld      de, (Acc + 2)
+1512  2875 01 3D 29                     ld      bc, Txt_Used
+1513  2878 CD 0A 28                     call    Total
+1514  287B 3E 02                        ld      a, 2
+1515  287D CD E7 27                     call    Count
+1516  2880 01 4B 29                     ld      bc, Txt_Badt
+1517  2883 CD 0A 28                     call    Total
+1518  2886 AF                           xor     a
+1519  2887 CD E7 27                     call    Count
+1520  288A 01 59 29                     ld      bc, Txt_Free
+1521  288D CD 0A 28                     call    Total
+1522  2890 2A E2 29                     ld      hl, (Warn)
+1523  2893 7C                           ld      a, h
+1524  2894 B5                           or      l
+1525  2895 C8                           ret     z
+1526  2896 CD 36 24                     call    Cr
+1527  2899 0E 00                        ld      c, 0
+1528  289B CD B0 24                     call    Num16
+1529  289E 21 6A 29                     ld      hl, Txt_Warn
+1530  28A1 C3 44 24                     jp      Type_Z
+1531  28A4
+1532  28A4              ;  ______________________________________________________________________
+1533  28A4              ;
+1534  28A4              ;  texts
+1535  28A4
+1536  28A4 48 65 61 64  Txt_Header:     db      "Header: ", 0
+1536  28A8 65 72 3A 20
+1536  28AC 00
+1537  28AD 20 28 77 72  Txt_Wprot:      db      " (write protected)", 0
+1537  28B1 69 74 65 20
+1537  28B5 70 72 6F 74
+1537  28B9 65 63 74 65
+1537  28BD 64 29 00
+1538  28C0 20 28 00     Txt_Open:       db      " (", 0
+1539  28C3 20 74 69 6D  Txt_Times:      db      " times)", 0
+1539  28C7 65 73 29 00
+1540  28CB 54 79 70 65  Txt_Titles:     db      "Type   Bytes Filename    Addr. Actual   Vars   Line"
+1540  28CF 20 20 20 42
+1540  28D3 79 74 65 73
+1540  28D7 20 46 69 6C
+1540  28DB 65 6E 61 6D
+1540  28DF 65 20 20 20
+1540  28E3 20 41 64 64
+1540  28E7 72 2E 20 41
+1540  28EB 63 74 75 61
+1540  28EF 6C 20 20 20
+1540  28F3 56 61 72 73
+1540  28F7 20 20 20 4C
+1540  28FB 69 6E 65
+1541  28FE 00                           db      0
+1542  28FF 50 72 6F 67  Txt_Kinds:      db      "ProgNumbCharCodeScrnPrnt"
+1542  2903 4E 75 6D 62
+1542  2907 43 68 61 72
+1542  290B 43 6F 64 65
+1542  290F 53 63 72 6E
+1542  2913 50 72 6E 74
+1543  2917 20 2E 2E 2E  Txt_More:       db      " ... ", 0
+1543  291B 20 00
+1544  291D 42 61 64 21  Txt_Bad:        db      "Bad!", 0
+1544  2921 00
+1545  2922 42 61 64 20  Txt_Bad_:       db      "Bad ", 0
+1545  2926 00
+1546  2927 28 29 00     Txt_Paren:      db      "()", 0
+1547  292A 24 28 29 00  Txt_Dollar:     db      "$()", 0
+1548  292E 20 74 61 70  Txt_Junction:   db      " tape-junction", 0
+1548  2932 65 2D 6A 75
+1548  2936 6E 63 74 69
+1548  293A 6F 6E 00
+1549  293D 20 74 6F 74  Txt_Used:       db      " total used  ", 0
+1549  2941 61 6C 20 75
+1549  2945 73 65 64 20
+1549  2949 20 00
+1550  294B 20 74 6F 74  Txt_Badt:       db      " total bad   ", 0
+1550  294F 61 6C 20 62
+1550  2953 61 64 20 20
+1550  2957 20 00
+1551  2959 20 74 6F 74  Txt_Free:       db      " total free  ", 0
+1551  295D 61 6C 20 66
+1551  2961 72 65 65 20
+1551  2965 20 00
+1552  2967 20 4B 00     Txt_K:          db      " K", 0
+1553  296A 20 73 65 63  Txt_Warn:       db      " sectors: Checksum error.", 0
+1553  296E 74 6F 72 73
+1553  2972 3A 20 43 68
+1553  2976 65 63 6B 73
+1553  297A 75 6D 20 65
+1553  297E 72 72 6F 72
+1553  2982 2E 00
+1554  2984
+1555  2984 55 73 61 67  Err_Usage:      db      "Usage: .mdr cartridge.md", 'r' | $80
+1555  2988 65 3A 20 2E
+1555  298C 6D 64 72 20
+1555  2990 63 61 72 74
+1555  2994 72 69 64 67
+1555  2998 65 2E 6D 64
+1555  299C F2
+1556  299D 43 61 6E 6E  Err_Open:       db      "Cannot open the cartridg", 'e' | $80
+1556  29A1 6F 74 20 6F
+1556  29A5 70 65 6E 20
+1556  29A9 74 68 65 20
+1556  29AD 63 61 72 74
+1556  29B1 72 69 64 67
+1556  29B5 E5
+1557  29B6 52 65 61 64  Err_Read:       db      "Read erro", 'r' | $80
+1557  29BA 20 65 72 72
+1557  29BE 6F F2
+1558  29C0 53 65 65 6B  Err_Seek:       db      "Seek erro", 'r' | $80
+1558  29C4 20 65 72 72
+1558  29C8 6F F2
+1559  29CA
+1560  29CA              ;  ______________________________________________________________________
+1561  29CA              ;
+1562  29CA              ;  variables
+1563  29CA
+1564  29CA FF           Handle:         db      $FF
+1565  29CB 00 00        Saved_SP:       dw      0
+1566  29CD 00 00        Saved_IX:       dw      0
+1567  29CF 00 00        Saved_Ch:       dw      0               ; CURCHL while a mark is printed
+1568  29D1
+1569  29D1              Code_End:
+1570  29D1
+1571  29D1              ;  ______________________________________________________________________
+1572  29D1              ;
+1573  29D1              ;  transient area, not saved: past the end of the code, within $3FFF
+1574  29D1
+1575  29D1              N               equ     Code_End        ; entries read
+1576  29D1              Nlab            equ     N + 1           ; labels met
+1577  29D1              Ml              equ     Nlab + 1        ; slot of the label met most often
+1578  29D1              Maxh            equ     Ml + 1          ; highest sector number
+1579  29D1              Wp              equ     Maxh + 1        ; write-protect byte
+1580  29D1              Dbad            equ     Wp + 1          ; data checksum of Buf is wrong
+1581  29D1              St              equ     Dbad + 1        ; status looked for
+1582  29D1              Cur             equ     St + 1
+1583  29D1              Cur2            equ     Cur + 1
+1584  29D1              Ii              equ     Cur2 + 1        ; entry at hand
+1585  29D1              K               equ     Ii + 1          ; kind of the file at hand
+1586  29D1              Kk              equ     K + 1
+1587  29D1              Rk              equ     Kk + 1
+1588  29D1              Sel             equ     Rk + 1          ; groups listed
+1589  29D1              Prev            equ     Sel + 1         ; entry listed last, 255 none
+1590  29D1              Best            equ     Prev + 1
+1591  29D1              Pad             equ     Best + 1        ; padding of a number
+1592  29D1              Warn            equ     Pad + 1         ; sectors with a wrong checksum
+1593  29D1              Last            equ     Warn + 2
+1594  29D1              Best16          equ     Last + 2
+1595  29D1              Acc             equ     Best16 + 2      ; 32 bits
+1596  29D1              Sz              equ     Acc + 4         ; 32 bits
+1597  29D1              Mlab            equ     Sz + 4          ; the label, 10 bytes
+1598  29D1              Fname           equ     Mlab + 10       ; the cartridge, z-string
+1599  29D1              Hdr8            equ     Fname + 64      ; +3DOS header buffer of F_OPEN
+1600  29D1              Digits          equ     Hdr8 + 8
+1601  29D1              Digits_End      equ     Digits + 10
+1602  29D1              Labs            equ     Digits_End      ; 8 slots of 12 bytes
+1603  29D1              Flg             equ     Labs + 8 * 12   ; 254 flags, then 254 groups
+1604  29D1              Buf             equ     Flg + 2 * NSECT ; a sector
+1605  29D1              Tab             equ     Buf + SECT + 1  ; 254 entries of 16 bytes
+1606  29D1              Area_End        equ     Tab + 16 * NSECT
+1607  29D1
+1608  29D1              Code_Size       equ     Code_End - Start
+1609  29D1              Area_Free       equ     $4000 - Area_End
+1610  29D1                              DISPLAY ".mdr: code ", /D, Code_Size, " bytes"
+1611  29D1                              DISPLAY ".mdr: ", /D, Area_Free, " bytes free in 8K"
+1612  29D1                              ASSERT  Area_End <= $4000
+1613  29D1
+1614  29D1                              SAVEBIN "output/mdr", Start, Code_End - Start
+1615  29D1
+# file closed: source/mdr.asm

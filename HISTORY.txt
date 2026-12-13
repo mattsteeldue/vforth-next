@@ -1005,3 +1005,19 @@ ignored, since the start-up stack lies above it (measured on CSpect: 12
 bytes used, 351 available).
 HIDE-WORD rewritten: it really hides the word, in every vocabulary (new
 HELP HIDE-WORD). demo/Fedora.f starts its DEMO by itself when included.
+
+
+\ build 20261213
+Core unchanged apart from the build date.
+NEEDS STREAM (lib/STREAM.f): OPEN# CLOSE# INKEY# open, close and read the
+NextZXOS streams 4-15 from Forth, in both variants, as OPEN #, CLOSE # and
+INKEY$ # do in NextBASIC: a stream opened on one side can be closed on the
+other. NEEDS INKEY: the keyboard without waiting (the old core INKEY is
+gone). test/STREAM-TESTS.f.
+mdr.drv and .mdv now come with vForth: channel "D>M>name" on .MDR
+Microdrive cartridge images, from NextBASIC and from vForth
+(C:/nextzxos, C:/dot, C:/docs/mdr-drv, guide C:/docs/guides/mdr-drv.gde).
+Two more dot-commands in C:/dot: .paint x,y[,colour], the flood fill that
+NextBASIC does not have, in every screen mode of the Next; .fedora, a demo
+of the graphics of the Next made with ZAP inside .vforth.
+Manual: section 2.7 rewritten, new section "Streams and channels".

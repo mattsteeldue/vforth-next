@@ -1,0 +1,1429 @@
+# file opened: mdr_drv.asm
+   1  0000              ;  ______________________________________________________________________
+   2  0000              ;
+   3  0000              ;  mdr_drv.asm  --  MDR.DRV  NextZXOS driver: the Microdrive channel
+   4  0000              ;
+   5  0000              ;  v-Forth 1.8 companion tool - 2026-12-04
+   6  0000              ;  MIT License (c) 1990-2026 Matteo Vitturi
+   7  0000              ;
+   8  0000              ;  A text file in a ZX Microdrive cartridge image (.MDR), opened from
+   9  0000              ;  NextBASIC as the Interface 1 did with OPEN #4;"m";1;"name":
+  10  0000              ;
+  11  0000              ;      .install /nextzxos/mdr.drv
+  12  0000              ;      .mdv insert M2.MDR             the cartridge goes into the driver
+  13  0000              ;      OPEN #4,"D>M>name"             read if it exists, write if not
+  14  0000              ;      PRINT #4;"a line"   or   INPUT #4;a$   INKEY$ #4
+  15  0000              ;      CLOSE #4
+  16  0000              ;      .mdv eject                     back to the SD card, if changed
+  17  0000              ;
+  18  0000              ;  A driver can reach no file, so the whole image lives in 17 8K pages
+  19  0000              ;  given to the driver by .install; the dot-command .mdv (project/
+  20  0000              ;  dot_MDR/source/mdv.asm) reads it in and writes it back.  Plan:
+  21  0000              ;  planners/MDR-CHANNEL-PLAN.md.
+  22  0000              ;
+  23  0000              ;  The Interface 1 rules: a file that exists is opened for reading, one
+  24  0000              ;  that does not for writing; only PRINT files (RECFLG bit 2 reset);
+  25  0000              ;  records of 512 bytes, RECFLG bit 1 on the last one.  A full record is
+  26  0000              ;  written when the next byte comes, the last one by CLOSE #, even when
+  27  0000              ;  empty.  The sectors are chosen as MDR-PUT of lib/MDR.f chooses them
+  28  0000              ;  (MDR-FFREE: downward, two by two), so that the cartridge comes out
+  29  0000              ;  byte for byte as MDR-PUT would leave it.  Every open channel that
+  30  0000              ;  writes holds one free sector for its last record: PRINT # fails
+  31  0000              ;  ("Invalid I/O device") rather than CLOSE #.
+  32  0000              ;
+  33  0000              ;  Beyond the Interface 1: OPEN #5,"D>M>U>name" opens the file for
+  34  0000              ;  update (created empty if missing): INPUT # and PRINT # at the same
+  35  0000              ;  pointer, GOTO # anywhere from 0 to the size.  PRINT # overwrites in
+  36  0000              ;  place, keeping the checksums right byte by byte; at the end it
+  37  0000              ;  grows the last record, then chains a new one.  No truncation.  The
+  38  0000              ;  file keeps the Interface 1 form, records of 512 bytes but the last.
+  39  0000              ;
+  40  0000              ;  Errors: NextZXOS turns any error of OPEN # into "Invalid filename",
+  41  0000              ;  of PRINT # / INPUT # into "Invalid I/O device" or "End of file"; the
+  42  0000              ;  true reason is kept (Last_Err) and shown by .mdv.
+  43  0000              ;
+  44  0000              ;  Memory.  The 512 bytes of the driver are a trampoline: they save
+  45  0000              ;  MMU4-MMU6, copy the name of OPEN # (it may live in a page about to
+  46  0000              ;  be mapped out), map the first page of the driver (the code below,
+  47  0000              ;  org $C000) on MMU6 and call it.  The cartridge is seen two pages at
+  48  0000              ;  a time on MMU4-MMU5 ($8000-$BFFF): sector i is at byte i*543 of the
+  49  0000              ;  image, in the pages (i/16) and (i/16)+1.  The stack is below $4000,
+  50  0000              ;  as NextZXOS promises a driver.
+  51  0000              ;
+  52  0000              ;  Pages given by .install (18): 0 the code, 1..17 the image.  The tail
+  53  0000              ;  of the last one, past the 137923 bytes of the image, holds the
+  54  0000              ;  control block shared with .mdv (CB_*): "MDRV" when a cartridge is
+  55  0000              ;  inserted, the flag "changed", the path of the .MDR file.
+  56  0000              ;
+  57  0000              ;  .MDR format: 254 sectors of 543 bytes, then the write-protect byte.
+  58  0000              ;      0  HDFLAG  1       14  HDCHK  checksum of bytes 0-13
+  59  0000              ;      1  HDNUMB  sector number 254..1
+  60  0000              ;      4  HDNAME  cartridge label, 10 bytes, blank padded
+  61  0000              ;     15  RECFLG  bit 1: EOF record, bit 2: reset for a PRINT file
+  62  0000              ;     16  RECNUM  record number within the file, from 0
+  63  0000              ;     17  RECLEN  bytes used in this record, up to 512
+  64  0000              ;     19  RECNAM  file name, 10 bytes, blank padded
+  65  0000              ;     29  DESCHK  checksum of bytes 15-28
+  66  0000              ;     30  DATA    512 bytes
+  67  0000              ;    542  DCHK    checksum of the 512 data bytes
+  68  0000              ;  A checksum is the sum of the bytes modulo 255.
+  69  0000              ;
+  70  0000              ;  Build (from project/drv_MDR):
+  71  0000              ;      sjasmplus --zxnext --lst=list/mdr_drv.lst --sym=list/mdr_drv.sym
+  72  0000              ;                source/mdr_drv.asm
+  73  0000              ;  -> output/mdr.drv
+  74  0000              ;  ______________________________________________________________________
+  75  0000
+  76  0000              DRV_ID          equ     'M'             ; DriverIDs.txt: free on 2026-12-04
+  77  0000              NPAGES          equ     18              ; 8K pages asked to .install
+  78  0000
+  79  0000              SECT            equ     543
+  80  0000              NSECT           equ     254
+  81  0000              IMAGE           equ     NSECT * SECT + 1        ; 137923
+  82  0000
+  83  0000              ; the resident data of the trampoline, at Res
+  84  0000              R_PAGES         equ     0               ; 18 page ids, patched by .install
+  85  0000              R_MMU4          equ     18              ; MMU4-MMU6 of the caller
+  86  0000              R_MMU5          equ     19
+  87  0000              R_MMU6          equ     20
+  88  0000              R_LEN           equ     21              ; length of the OPEN # name, 255 bad
+  89  0000              R_NAME          equ     22              ; the name, "U>" and 10 bytes
+  90  0000              R_IXO           equ     34              ; IX of the caller (call $fe)
+  91  0000              R_SIZE          equ     36
+  92  0000
+  93  0000              ; the window on the cartridge: pages i/16+1 and i/16+2 of the driver
+  94  0000              WIN             equ     $8000
+  95  0000              ; the control block, in page 17 (mapped on MMU5 by CB_Map)
+  96  0000              CB_ADDR         equ     $A000 + $1C00
+  97  0000              CB_MAGIC        equ     CB_ADDR         ; "MDRV": a cartridge is inserted
+  98  0000              CB_DIRTY        equ     CB_ADDR + 4     ; 1: changed since .mdv insert
+  99  0000              CB_PATH         equ     CB_ADDR + 8     ; z-string, up to 255 bytes
+ 100  0000              ; the write-protect byte, IMAGE-1 = 137922, in the same mapping
+ 101  0000              WPROT           equ     WIN + (IMAGE - 1) - 15 * $2000
+ 102  0000
+ 103  0000              ; Last_Err: the reason of the last failure, for .mdv
+ 104  0000              E_NOCART        equ     1               ; no cartridge inserted
+ 105  0000              E_NAME          equ     2               ; name empty or longer than 10
+ 106  0000              E_TYPE          equ     3               ; not a PRINT file
+ 107  0000              E_WPROT         equ     4               ; cartridge write protected
+ 108  0000              E_FULL          equ     5               ; Microdrive full
+ 109  0000              E_INUSE         equ     6               ; the file is being written
+ 110  0000              E_DAMAGED       equ     7               ; records without record 0
+ 111  0000              E_NOCHAN        equ     8               ; four channels already open
+ 112  0000              E_WRITE         equ     9               ; Writing to a 'read' file
+ 113  0000              E_READ          equ     10              ; Reading a 'write' file
+ 114  0000              E_HANDLE        equ     11              ; no such channel
+ 115  0000
+ 116  0000              ; a channel, 32 bytes
+ 117  0000              C_MODE          equ     0               ; 0 closed, 1 read, 2 write, 3 update
+ 118  0000              C_NAME          equ     1               ; 10 bytes, blank padded
+ 119  0000              C_REC           equ     11              ; record at hand
+ 120  0000              C_POS           equ     12              ; 2: byte in the record / bytes held
+ 121  0000              C_IDX           equ     14              ; read, update: sector of the record
+ 122  0000              C_LEN           equ     15              ; 2: read, update: its RECLEN
+ 123  0000              C_EOF           equ     17              ; read, update: no record after it
+ 124  0000              C_HEAD          equ     18              ; write, update: MDR-FFREE starts
+ 125  0000              C_TOT           equ     19              ; 3: bytes read or written
+ 126  0000              C_BUF           equ     22              ; 2: write: the record buffer
+ 127  0000              C_SIZE          equ     32
+ 128  0000              NCHAN           equ     4
+ 129  0000
+ 130  0000                              OUTPUT  "output/mdr.drv"
+ 131  0000
+ 132  0000              ;  ______________________________________________________________________
+ 133  0000              ;
+ 134  0000              ;  .DRV header
+ 135  0000
+ 136  0000                              org     0
+ 137  0000 4E 44 52 56                  db      "NDRV"
+ 138  0004 4D                           db      DRV_ID                  ; bit 7 = 0: no IM1 entry
+ 139  0005 03                           db      (Reloc_End - Reloc_Start) / 2
+ 140  0006 80                           db      $80 + 0                 ; no DivMMC bank; call $80/$81
+ 141  0007 12                           db      NPAGES                  ; 8K pages of ZX RAM
+ 142  0008
+ 143  0008              ;  ______________________________________________________________________
+ 144  0008              ;
+ 145  0008              ;  the 512 bytes of the driver, at 0, relocated by .install
+ 146  0008
+ 147  0008                              DISP    0
+ 148  0000              Drv_Start:
+ 149  0000 18 02        Api_Entry:      jr      Api
+ 150  0002 00                           nop
+ 151  0003 C9           Im1_Entry:      ret                             ; never called (id bit 7)
+ 152  0004
+ 153  0004              Api:
+ 154  0004 DD 22 AC 00  Reloc_1:        ld      (Res + R_IXO), ix
+ 155  0008 DD E5                        push    ix
+ 156  000A FD E5                        push    iy
+ 157  000C DD 21 8A 00  Reloc_2:        ld      ix, Res
+ 158  0010 C5                           push    bc
+ 159  0011 01 3B 24                     ld      bc, $243B               ; save MMU4-MMU6
+ 160  0014 3E 54                        ld      a, $54
+ 161  0016 ED 79                        out     (c), a
+ 162  0018 04                           inc     b
+ 163  0019 ED 78                        in      a, (c)
+ 164  001B DD 77 12                     ld      (ix + R_MMU4), a
+ 165  001E 05                           dec     b
+ 166  001F 3E 55                        ld      a, $55
+ 167  0021 ED 79                        out     (c), a
+ 168  0023 04                           inc     b
+ 169  0024 ED 78                        in      a, (c)
+ 170  0026 DD 77 13                     ld      (ix + R_MMU5), a
+ 171  0029 05                           dec     b
+ 172  002A 3E 56                        ld      a, $56
+ 173  002C ED 79                        out     (c), a
+ 174  002E 04                           inc     b
+ 175  002F ED 78                        in      a, (c)
+ 176  0031 DD 77 14                     ld      (ix + R_MMU6), a
+ 177  0034 C1                           pop     bc
+ 178  0035 78                           ld      a, b
+ 179  0036 FE F9                        cp      $f9
+ 180  0038 20 2A                        jr      nz, .call
+ 181  003A                              ; OPEN #: copy the name at HL, DE bytes, before any paging
+ 182  003A 7A                           ld      a, d
+ 183  003B A7                           and     a
+ 184  003C 20 05                        jr      nz, .long
+ 185  003E 7B                           ld      a, e
+ 186  003F FE 0D                        cp      13
+ 187  0041 38 02                        jr      c, .len
+ 188  0043 3E FF        .long:          ld      a, $ff
+ 189  0045 DD 77 15     .len:           ld      (ix + R_LEN), a
+ 190  0048 FE 0D                        cp      13
+ 191  004A 30 18                        jr      nc, .call
+ 192  004C A7                           and     a
+ 193  004D 28 15                        jr      z, .call
+ 194  004F C5                           push    bc
+ 195  0050 D5                           push    de
+ 196  0051 E5                           push    hl
+ 197  0052 4F                           ld      c, a
+ 198  0053 06 00                        ld      b, 0
+ 199  0055 DD E5                        push    ix
+ 200  0057 D1                           pop     de
+ 201  0058 7B                           ld      a, e
+ 202  0059 C6 16                        add     a, R_NAME
+ 203  005B 5F                           ld      e, a
+ 204  005C 8A                           adc     a, d
+ 205  005D 93                           sub     e
+ 206  005E 57                           ld      d, a
+ 207  005F ED B0                        ldir
+ 208  0061 E1                           pop     hl
+ 209  0062 D1                           pop     de
+ 210  0063 C1                           pop     bc
+ 211  0064              .call:
+ 212  0064 DD 7E 00                     ld      a, (ix + R_PAGES)       ; the code on MMU6
+ 213  0067 ED 92 56                     nextreg $56, a
+ 214  006A CD 00 C0                     call    Code_Start
+ 215  006D F5                           push    af
+ 216  006E DD 21 8A 00  Reloc_3:        ld      ix, Res
+ 217  0072 DD 7E 12                     ld      a, (ix + R_MMU4)
+ 218  0075 ED 92 54                     nextreg $54, a
+ 219  0078 DD 7E 13                     ld      a, (ix + R_MMU5)
+ 220  007B ED 92 55                     nextreg $55, a
+ 221  007E DD 7E 14                     ld      a, (ix + R_MMU6)
+ 222  0081 ED 92 56                     nextreg $56, a
+ 223  0084 F1                           pop     af
+ 224  0085 FD E1                        pop     iy
+ 225  0087 DD E1                        pop     ix
+ 226  0089 C9                           ret
+ 227  008A
+ 228  008A 00 00 00...  Res:            ds      R_SIZE
+ 229  00AE
+ 230  00AE              Drv_End:
+ 231  00AE                              ASSERT  Drv_End - Drv_Start <= 512
+ 232  00AE 00 00 00...                  ds      512 - (Drv_End - Drv_Start)
+ 233  0200                              ENT
+ 234  0208
+ 235  0208              ; each relocation: the offset of the high byte of an address
+ 236  0208              Reloc_Start:
+ 237  0208 07 00                        dw      Reloc_1 + 3
+ 238  020A 0F 00                        dw      Reloc_2 + 3
+ 239  020C 71 00                        dw      Reloc_3 + 3
+ 240  020E              Reloc_End:
+ 241  020E
+ 242  020E              ;  ______________________________________________________________________
+ 243  020E              ;
+ 244  020E              ;  the 18 pages: page 0 preloaded with the code, the others empty; each
+ 245  020E              ;  page id is patched into Res
+ 246  020E
+ 247  020E 01                           db      1                       ; page 0: one patch
+ 248  020F 7D 07                        dw      Code_End - Code_Start   ; preloaded bytes
+ 249  0211              Code_Image:
+ 250  0211                              DISP    $C000
+ 251  C000              ;  ______________________________________________________________________
+ 252  C000              ;
+ 253  C000              ;  the code, on MMU6; IX = Res on entry, B = call, DE, HL as given
+ 254  C000
+ 255  C000              Code_Start:
+ 256  C000 DD 22 12 C9                  ld      (Res_Ptr), ix
+ 257  C004 78                           ld      a, b
+ 258  C005 FE 80                        cp      $80
+ 259  C007 CA 45 C0                     jp      z, Init
+ 260  C00A FE 81                        cp      $81
+ 261  C00C CA 62 C0                     jp      z, Shutdown
+ 262  C00F FE 01                        cp      1
+ 263  C011 CA 76 C0                     jp      z, Get_Page
+ 264  C014 FE 02                        cp      2
+ 265  C016 CA 87 C0                     jp      z, Status
+ 266  C019 FE F9                        cp      $f9
+ 267  C01B CA 89 C3                     jp      z, Open
+ 268  C01E FE FA                        cp      $fa
+ 269  C020 CA E2 C4                     jp      z, Close
+ 270  C023 FE FB                        cp      $fb
+ 271  C025 CA F9 C4                     jp      z, Output
+ 272  C028 FE FC                        cp      $fc
+ 273  C02A CA F1 C5                     jp      z, Input
+ 274  C02D FE FD                        cp      $fd
+ 275  C02F CA 56 C6                     jp      z, Get_Ptr
+ 276  C032 FE FE                        cp      $fe
+ 277  C034 CA BA C6                     jp      z, Set_Ptr
+ 278  C037 FE FF                        cp      $ff
+ 279  C039 CA 6B C6                     jp      z, Get_Size
+ 280  C03C              Unsupported:
+ 281  C03C AF                           xor     a                       ; A=0, Fc=1
+ 282  C03D 37                           scf
+ 283  C03E C9                           ret
+ 284  C03F
+ 285  C03F              ;  fail with the reason A: kept in Last_Err; A=0 (Invalid I/O device,
+ 286  C03F              ;  Invalid filename), Fc=1
+ 287  C03F              Fail:
+ 288  C03F 32 14 C9                     ld      (Last_Err), a
+ 289  C042 AF                           xor     a
+ 290  C043 37                           scf
+ 291  C044 C9                           ret
+ 292  C045
+ 293  C045              ;  ______________________________________________________________________
+ 294  C045              ;
+ 295  C045              ;  $80: install.  The page ids into Pg, every channel closed
+ 296  C045
+ 297  C045              Init:
+ 298  C045 DD E5                        push    ix
+ 299  C047 E1                           pop     hl
+ 300  C048 11 00 C9                     ld      de, Pg
+ 301  C04B 01 12 00                     ld      bc, NPAGES
+ 302  C04E ED B0                        ldir
+ 303  C050 21 00 CA                     ld      hl, Chans
+ 304  C053 11 01 CA                     ld      de, Chans + 1
+ 305  C056 01 7F 00                     ld      bc, C_SIZE * NCHAN - 1
+ 306  C059 36 00                        ld      (hl), 0
+ 307  C05B ED B0                        ldir
+ 308  C05D AF                           xor     a
+ 309  C05E 32 14 C9                     ld      (Last_Err), a
+ 310  C061 C9                           ret                             ; Fc=0
+ 311  C062
+ 312  C062              ;  $81: uninstall, refused while a channel is open or the cartridge
+ 313  C062              ;  holds changes not yet written back by .mdv eject
+ 314  C062              Shutdown:
+ 315  C062 CD 92 C0                     call    Count
+ 316  C065 7A                           ld      a, d
+ 317  C066 A7                           and     a
+ 318  C067 37                           scf
+ 319  C068 C0                           ret     nz
+ 320  C069 CD EF C0                     call    Inserted
+ 321  C06C 20 06                        jr      nz, .ok
+ 322  C06E 3A 04 BC                     ld      a, (CB_DIRTY)
+ 323  C071 A7                           and     a
+ 324  C072 37                           scf
+ 325  C073 C0                           ret     nz
+ 326  C074 AF           .ok:            xor     a
+ 327  C075 C9                           ret
+ 328  C076
+ 329  C076              ;  B=1: E = 0..17 -> E = A = the id of that page (for .mdv)
+ 330  C076              Get_Page:
+ 331  C076 7B                           ld      a, e
+ 332  C077 FE 12                        cp      NPAGES
+ 333  C079 3F                           ccf
+ 334  C07A D8                           ret     c                       ; out of range
+ 335  C07B 21 00 C9                     ld      hl, Pg
+ 336  C07E 19                           add     hl, de                  ; D = 0 expected
+ 337  C07F 7A                           ld      a, d
+ 338  C080 A7                           and     a
+ 339  C081 37                           scf
+ 340  C082 C0                           ret     nz
+ 341  C083 7E                           ld      a, (hl)
+ 342  C084 5F                           ld      e, a
+ 343  C085 A7                           and     a                       ; Fc=0
+ 344  C086 C9                           ret
+ 345  C087
+ 346  C087              ;  B=2: D = open channels, E = those writing, C = Last_Err, B = 0
+ 347  C087              Status:
+ 348  C087 CD 92 C0                     call    Count
+ 349  C08A 3A 14 C9                     ld      a, (Last_Err)
+ 350  C08D 4F                           ld      c, a
+ 351  C08E 06 00                        ld      b, 0
+ 352  C090 AF                           xor     a
+ 353  C091 C9                           ret
+ 354  C092
+ 355  C092              ;  D = open channels, E = those writing
+ 356  C092              Count:
+ 357  C092 21 00 CA                     ld      hl, Chans
+ 358  C095 01 00 04                     ld      bc, NCHAN * 256
+ 359  C098 11 00 00                     ld      de, 0
+ 360  C09B 7E           .loop:          ld      a, (hl)
+ 361  C09C A7                           and     a
+ 362  C09D 28 06                        jr      z, .next
+ 363  C09F 14                           inc     d
+ 364  C0A0 FE 02                        cp      2
+ 365  C0A2 20 01                        jr      nz, .next
+ 366  C0A4 1C                           inc     e
+ 367  C0A5 7D           .next:          ld      a, l
+ 368  C0A6 C6 20                        add     a, C_SIZE
+ 369  C0A8 6F                           ld      l, a
+ 370  C0A9 30 01                        jr      nc, .nc
+ 371  C0AB 24                           inc     h
+ 372  C0AC 10 ED        .nc:            djnz    .loop
+ 373  C0AE C9                           ret
+ 374  C0AF
+ 375  C0AF              ;  ______________________________________________________________________
+ 376  C0AF              ;
+ 377  C0AF              ;  the cartridge in the window
+ 378  C0AF
+ 379  C0AF              ;  map the sectors i/16 .. i/16+1 for sector A, HL = its address
+ 380  C0AF              Sec:
+ 381  C0AF 5F                           ld      e, a
+ 382  C0B0 16 00                        ld      d, 0
+ 383  C0B2 6F                           ld      l, a
+ 384  C0B3 62                           ld      h, d
+ 385  C0B4 29                           add     hl, hl
+ 386  C0B5 29                           add     hl, hl
+ 387  C0B6 29                           add     hl, hl
+ 388  C0B7 29                           add     hl, hl
+ 389  C0B8 29                           add     hl, hl                  ; 32 i
+ 390  C0B9 ED 52                        sbc     hl, de                  ; 31 i (no carry above)
+ 391  C0BB 7B                           ld      a, e
+ 392  C0BC E6 0F                        and     15
+ 393  C0BE 87                           add     a, a                    ; (i mod 16) * 512
+ 394  C0BF 84                           add     a, h
+ 395  C0C0 F6 80                        or      high WIN
+ 396  C0C2 67                           ld      h, a                    ; WIN + i*543 - (i/16)*8192
+ 397  C0C3 7B                           ld      a, e
+ 398  C0C4 0F                           rrca
+ 399  C0C5 0F                           rrca
+ 400  C0C6 0F                           rrca
+ 401  C0C7 0F                           rrca
+ 402  C0C8 E6 0F                        and     15                      ; i/16
+ 403  C0CA E5                           push    hl
+ 404  C0CB 21 01 C9                     ld      hl, Pg + 1
+ 405  C0CE 85                           add     a, l                    ; Pg does not cross 256
+ 406  C0CF 6F                           ld      l, a
+ 407  C0D0 7E                           ld      a, (hl)
+ 408  C0D1 ED 92 54                     nextreg $54, a
+ 409  C0D4 23                           inc     hl
+ 410  C0D5 7E                           ld      a, (hl)
+ 411  C0D6 ED 92 55                     nextreg $55, a
+ 412  C0D9 E1                           pop     hl
+ 413  C0DA C9                           ret
+ 414  C0DB
+ 415  C0DB              ;  IY = sector A
+ 416  C0DB              Sec_IY:
+ 417  C0DB CD AF C0                     call    Sec
+ 418  C0DE E5                           push    hl
+ 419  C0DF FD E1                        pop     iy
+ 420  C0E1 C9                           ret
+ 421  C0E2
+ 422  C0E2              ;  the last two pages: the control block and the write-protect byte
+ 423  C0E2              CB_Map:
+ 424  C0E2 3A 10 C9                     ld      a, (Pg + 16)
+ 425  C0E5 ED 92 54                     nextreg $54, a
+ 426  C0E8 3A 11 C9                     ld      a, (Pg + 17)
+ 427  C0EB ED 92 55                     nextreg $55, a
+ 428  C0EE C9                           ret
+ 429  C0EF
+ 430  C0EF              ;  Z if a cartridge is inserted (CB_Map done)
+ 431  C0EF              Inserted:
+ 432  C0EF CD E2 C0                     call    CB_Map
+ 433  C0F2 21 00 BC                     ld      hl, CB_MAGIC
+ 434  C0F5 11 02 C1                     ld      de, Txt_Magic
+ 435  C0F8 06 04                        ld      b, 4
+ 436  C0FA 1A           .loop:          ld      a, (de)
+ 437  C0FB BE                           cp      (hl)
+ 438  C0FC C0                           ret     nz
+ 439  C0FD 23                           inc     hl
+ 440  C0FE 13                           inc     de
+ 441  C0FF 10 F9                        djnz    .loop
+ 442  C101 C9                           ret
+ 443  C102
+ 444  C102 4D 44 52 56  Txt_Magic:      db      "MDRV"
+ 445  C106
+ 446  C106              Set_Dirty:
+ 447  C106 CD E2 C0                     call    CB_Map
+ 448  C109 3E 01                        ld      a, 1
+ 449  C10B 32 04 BC                     ld      (CB_DIRTY), a
+ 450  C10E C9                           ret
+ 451  C10F
+ 452  C10F              ;  sum modulo 255 of BC bytes at HL: A; E = their xor; HL past them
+ 453  C10F              Sum:
+ 454  C10F 11 00 00                     ld      de, 0
+ 455  C112 7A           .loop:          ld      a, d
+ 456  C113 86                           add     a, (hl)
+ 457  C114 CE 00                        adc     a, 0
+ 458  C116 57                           ld      d, a
+ 459  C117 7B                           ld      a, e
+ 460  C118 AE                           xor     (hl)
+ 461  C119 5F                           ld      e, a
+ 462  C11A 23                           inc     hl
+ 463  C11B 0B                           dec     bc
+ 464  C11C 78                           ld      a, b
+ 465  C11D B1                           or      c
+ 466  C11E 20 F2                        jr      nz, .loop
+ 467  C120 7A                           ld      a, d
+ 468  C121 3C                           inc     a
+ 469  C122 20 01                        jr      nz, .ok
+ 470  C124 57                           ld      d, a                    ; 255 is 0
+ 471  C125 7A           .ok:            ld      a, d
+ 472  C126 C9                           ret
+ 473  C127
+ 474  C127              ;  Fc=1 if sector IY is bad, as MDR-BAD? says: number 255, or a wrong
+ 475  C127              ;  data checksum on data whose xor is zero
+ 476  C127              Bad:
+ 477  C127 FD 7E 01                     ld      a, (iy + 1)
+ 478  C12A 3C                           inc     a
+ 479  C12B 37                           scf
+ 480  C12C C8                           ret     z
+ 481  C12D FD E5                        push    iy
+ 482  C12F E1                           pop     hl
+ 483  C130 01 1E 00                     ld      bc, 30
+ 484  C133 09                           add     hl, bc
+ 485  C134 01 00 02                     ld      bc, 512
+ 486  C137 CD 0F C1                     call    Sum
+ 487  C13A BE                           cp      (hl)
+ 488  C13B C8                           ret     z                       ; Fc=0
+ 489  C13C 7B                           ld      a, e
+ 490  C13D A7                           and     a
+ 491  C13E C0                           ret     nz                      ; Fc=0
+ 492  C13F 37                           scf
+ 493  C140 C9                           ret
+ 494  C141
+ 495  C141              ;  NZ if the descriptor of sector IY says used: EOF or 512 bytes
+ 496  C141              Desc_Used:
+ 497  C141 FD 7E 0F                     ld      a, (iy + 15)
+ 498  C144 E6 02                        and     2
+ 499  C146 C0                           ret     nz
+ 500  C147 FD 7E 12                     ld      a, (iy + 18)
+ 501  C14A E6 02                        and     2
+ 502  C14C C9                           ret
+ 503  C14D
+ 504  C14D              ;  Z if sector IY is used (status 1 of MDR-STATUS)
+ 505  C14D              Is_Used:
+ 506  C14D CD 41 C1                     call    Desc_Used
+ 507  C150 CA 69 C1                     jp      z, No
+ 508  C153 CD 27 C1                     call    Bad
+ 509  C156 DA 69 C1                     jp      c, No
+ 510  C159 AF                           xor     a
+ 511  C15A C9                           ret
+ 512  C15B
+ 513  C15B              ;  Z if sector IY is free (status 0)
+ 514  C15B              Is_Free:
+ 515  C15B CD 41 C1                     call    Desc_Used
+ 516  C15E C2 69 C1                     jp      nz, No
+ 517  C161 CD 27 C1                     call    Bad
+ 518  C164 DA 69 C1                     jp      c, No
+ 519  C167 AF                           xor     a
+ 520  C168 C9                           ret
+ 521  C169 F6 01        No:             or      1                       ; NZ
+ 522  C16B C9                           ret
+ 523  C16C
+ 524  C16C              ;  Z if sector IY bears the name of channel IX
+ 525  C16C              Name_Is:
+ 526  C16C FD E5                        push    iy
+ 527  C16E E1                           pop     hl
+ 528  C16F 11 13 00                     ld      de, 19
+ 529  C172 19                           add     hl, de
+ 530  C173 DD E5                        push    ix
+ 531  C175 D1                           pop     de
+ 532  C176 13                           inc     de
+ 533  C177 06 0A                        ld      b, 10
+ 534  C179 1A           .loop:          ld      a, (de)
+ 535  C17A BE                           cp      (hl)
+ 536  C17B C0                           ret     nz
+ 537  C17C 23                           inc     hl
+ 538  C17D 13                           inc     de
+ 539  C17E 10 F9                        djnz    .loop
+ 540  C180 C9                           ret
+ 541  C181
+ 542  C181              ;  the first used sector holding record A of the file of channel IX:
+ 543  C181              ;  A = its index, IY on it, Fc=0; Fc=1 if none (MDR-REC)
+ 544  C181              Find_Rec:
+ 545  C181 32 17 C9                     ld      (Want), a
+ 546  C184 AF                           xor     a
+ 547  C185 32 16 C9     .loop:          ld      (Cur), a
+ 548  C188 CD DB C0                     call    Sec_IY
+ 549  C18B 3A 17 C9                     ld      a, (Want)
+ 550  C18E FD BE 10                     cp      (iy + 16)
+ 551  C191 20 0F                        jr      nz, .next
+ 552  C193 CD 6C C1                     call    Name_Is
+ 553  C196 20 0A                        jr      nz, .next
+ 554  C198 CD 4D C1                     call    Is_Used
+ 555  C19B 20 05                        jr      nz, .next
+ 556  C19D 3A 16 C9                     ld      a, (Cur)
+ 557  C1A0 A7                           and     a
+ 558  C1A1 C9                           ret
+ 559  C1A2 3A 16 C9     .next:          ld      a, (Cur)
+ 560  C1A5 3C                           inc     a
+ 561  C1A6 FE FE                        cp      NSECT
+ 562  C1A8 38 DB                        jr      c, .loop
+ 563  C1AA 37                           scf                             ; none
+ 564  C1AB C9                           ret
+ 565  C1AC
+ 566  C1AC              ;  Z if some used sector bears the name of channel IX
+ 567  C1AC              Any_Name:
+ 568  C1AC AF                           xor     a
+ 569  C1AD 32 16 C9     .loop:          ld      (Cur), a
+ 570  C1B0 CD DB C0                     call    Sec_IY
+ 571  C1B3 CD 6C C1                     call    Name_Is
+ 572  C1B6 20 04                        jr      nz, .next
+ 573  C1B8 CD 4D C1                     call    Is_Used
+ 574  C1BB C8                           ret     z
+ 575  C1BC 3A 16 C9     .next:          ld      a, (Cur)
+ 576  C1BF 3C                           inc     a
+ 577  C1C0 FE FE                        cp      NSECT
+ 578  C1C2 38 E9                        jr      c, .loop
+ 579  C1C4 C3 69 C1                     jp      No
+ 580  C1C7
+ 581  C1C7              ;  the sector last numbered n, for each n (255 none), and the highest
+ 582  C1C7              ;  number: MDR-MAP and MDR-MAXH of MDR-SCAN
+ 583  C1C7              Build_Map:
+ 584  C1C7 21 00 C8                     ld      hl, Map
+ 585  C1CA 11 01 C8                     ld      de, Map + 1
+ 586  C1CD 01 FF 00                     ld      bc, 255
+ 587  C1D0 36 FF                        ld      (hl), 255
+ 588  C1D2 ED B0                        ldir
+ 589  C1D4 AF                           xor     a
+ 590  C1D5 32 15 C9                     ld      (Max_H), a
+ 591  C1D8 32 16 C9     .loop:          ld      (Cur), a
+ 592  C1DB CD DB C0                     call    Sec_IY
+ 593  C1DE FD 6E 01                     ld      l, (iy + 1)
+ 594  C1E1 26 C8                        ld      h, high Map
+ 595  C1E3 3A 16 C9                     ld      a, (Cur)
+ 596  C1E6 77                           ld      (hl), a
+ 597  C1E7 3A 15 C9                     ld      a, (Max_H)
+ 598  C1EA BD                           cp      l
+ 599  C1EB 30 04                        jr      nc, .next
+ 600  C1ED 7D                           ld      a, l
+ 601  C1EE 32 15 C9                     ld      (Max_H), a
+ 602  C1F1 3A 16 C9     .next:          ld      a, (Cur)
+ 603  C1F4 3C                           inc     a
+ 604  C1F5 FE FE                        cp      NSECT
+ 605  C1F7 38 DF                        jr      c, .loop
+ 606  C1F9 C9                           ret
+ 607  C1FA
+ 608  C1FA              ;  Z if sector number A is free, Cur its index (MDR-FREE?)
+ 609  C1FA              Free_Num:
+ 610  C1FA 6F                           ld      l, a
+ 611  C1FB 26 C8                        ld      h, high Map
+ 612  C1FD 7E                           ld      a, (hl)
+ 613  C1FE FE FF                        cp      255
+ 614  C200 CA 69 C1                     jp      z, No
+ 615  C203 32 16 C9                     ld      (Cur), a
+ 616  C206 CD DB C0                     call    Sec_IY
+ 617  C209 C3 5B C1                     jp      Is_Free
+ 618  C20C
+ 619  C20C              ;  the next free sector for channel IX: A = its index, Fc=0; Fc=1 if
+ 620  C20C              ;  none.  Down from the head; the head goes two sectors further
+ 621  C20C              ;  (MDR-FFREE)
+ 622  C20C              F_Free:
+ 623  C20C 3A 15 C9                     ld      a, (Max_H)
+ 624  C20F 3C                           inc     a
+ 625  C210 47                           ld      b, a                    ; Max_H+1 tries (0 = 256)
+ 626  C211 DD 7E 12                     ld      a, (ix + C_HEAD)
+ 627  C214 32 18 C9     .loop:          ld      (Head), a
+ 628  C217 C5                           push    bc
+ 629  C218 CD FA C1                     call    Free_Num
+ 630  C21B C1                           pop     bc
+ 631  C21C 28 0D                        jr      z, .found
+ 632  C21E 3A 18 C9                     ld      a, (Head)
+ 633  C221 3D                           dec     a
+ 634  C222 20 03                        jr      nz, .k
+ 635  C224 3A 15 C9                     ld      a, (Max_H)
+ 636  C227 10 EB        .k:             djnz    .loop
+ 637  C229 37                           scf
+ 638  C22A C9                           ret
+ 639  C22B 3A 18 C9     .found:         ld      a, (Head)
+ 640  C22E D6 02                        sub     2
+ 641  C230 28 02                        jr      z, .wrap
+ 642  C232 30 04                        jr      nc, .set
+ 643  C234 21 15 C9     .wrap:          ld      hl, Max_H
+ 644  C237 86                           add     a, (hl)
+ 645  C238 DD 77 12     .set:           ld      (ix + C_HEAD), a
+ 646  C23B 3A 16 C9                     ld      a, (Cur)
+ 647  C23E A7                           and     a
+ 648  C23F C9                           ret
+ 649  C240
+ 650  C240              ;  Fc=0 if there are A free sectors at least (MDR-FREES, stopping
+ 651  C240              ;  early), Fc=1 if not
+ 652  C240              Have_Free:
+ 653  C240 32 19 C9                     ld      (Need), a
+ 654  C243 3E 01                        ld      a, 1
+ 655  C245 32 1A C9     .loop:          ld      (Num), a
+ 656  C248 21 15 C9                     ld      hl, Max_H
+ 657  C24B BE                           cp      (hl)
+ 658  C24C 28 02                        jr      z, .try
+ 659  C24E 30 10                        jr      nc, .fail               ; past Max_H
+ 660  C250 CD FA C1     .try:           call    Free_Num
+ 661  C253 20 05                        jr      nz, .next
+ 662  C255 21 19 C9                     ld      hl, Need
+ 663  C258 35                           dec     (hl)
+ 664  C259 C8                           ret     z                       ; Fc=0 from the cp/sub
+ 665  C25A 3A 1A C9     .next:          ld      a, (Num)
+ 666  C25D 3C                           inc     a
+ 667  C25E 20 E5                        jr      nz, .loop
+ 668  C260 37           .fail:          scf
+ 669  C261 C9                           ret
+ 670  C262
+ 671  C262              ;  write the record of channel IX into a free sector, A = 2 if it is
+ 672  C262              ;  the last one (MDR-FLUSH); Fc=1 if the cartridge is full
+ 673  C262              Flush:
+ 674  C262 32 1B C9                     ld      (Flg), a
+ 675  C265 CD 0C C2                     call    F_Free
+ 676  C268 D8                           ret     c
+ 677  C269 CD DB C0                     call    Sec_IY
+ 678  C26C 3A 1B C9                     ld      a, (Flg)
+ 679  C26F FD 77 0F                     ld      (iy + 15), a            ; RECFLG: PRINT, maybe EOF
+ 680  C272 DD 7E 0B                     ld      a, (ix + C_REC)
+ 681  C275 FD 77 10                     ld      (iy + 16), a
+ 682  C278 DD 7E 0C                     ld      a, (ix + C_POS)
+ 683  C27B FD 77 11                     ld      (iy + 17), a
+ 684  C27E DD 7E 0D                     ld      a, (ix + C_POS + 1)
+ 685  C281 FD 77 12                     ld      (iy + 18), a
+ 686  C284 DD E5                        push    ix
+ 687  C286 E1                           pop     hl
+ 688  C287 23                           inc     hl
+ 689  C288 FD E5                        push    iy
+ 690  C28A D1                           pop     de
+ 691  C28B 7B                           ld      a, e
+ 692  C28C C6 13                        add     a, 19
+ 693  C28E 5F                           ld      e, a
+ 694  C28F 8A                           adc     a, d
+ 695  C290 93                           sub     e
+ 696  C291 57                           ld      d, a
+ 697  C292 01 0A 00                     ld      bc, 10
+ 698  C295 ED B0                        ldir                            ; RECNAM
+ 699  C297 13                           inc     de                      ; past DESCHK: DATA
+ 700  C298 DD 6E 16                     ld      l, (ix + C_BUF)
+ 701  C29B DD 66 17                     ld      h, (ix + C_BUF + 1)
+ 702  C29E DD 4E 0C                     ld      c, (ix + C_POS)
+ 703  C2A1 DD 46 0D                     ld      b, (ix + C_POS + 1)
+ 704  C2A4 78                           ld      a, b
+ 705  C2A5 B1                           or      c
+ 706  C2A6 28 02                        jr      z, .zero
+ 707  C2A8 ED B0                        ldir
+ 708  C2AA 21 00 02     .zero:          ld      hl, 512                 ; the rest of DATA erased
+ 709  C2AD DD 4E 0C                     ld      c, (ix + C_POS)
+ 710  C2B0 DD 46 0D                     ld      b, (ix + C_POS + 1)
+ 711  C2B3 A7                           and     a
+ 712  C2B4 ED 42                        sbc     hl, bc
+ 713  C2B6 7C           .erase:         ld      a, h
+ 714  C2B7 B5                           or      l
+ 715  C2B8 28 06                        jr      z, .sums
+ 716  C2BA AF                           xor     a
+ 717  C2BB 12                           ld      (de), a
+ 718  C2BC 13                           inc     de
+ 719  C2BD 2B                           dec     hl
+ 720  C2BE 18 F6                        jr      .erase
+ 721  C2C0 FD E5        .sums:          push    iy
+ 722  C2C2 E1                           pop     hl
+ 723  C2C3 01 1E 00                     ld      bc, 30
+ 724  C2C6 09                           add     hl, bc
+ 725  C2C7 01 00 02                     ld      bc, 512
+ 726  C2CA CD 0F C1                     call    Sum
+ 727  C2CD 77                           ld      (hl), a                 ; DCHK
+ 728  C2CE CD E0 C2                     call    Desc_Sum
+ 729  C2D1 DD 34 0B                     inc     (ix + C_REC)
+ 730  C2D4 AF                           xor     a
+ 731  C2D5 DD 77 0C                     ld      (ix + C_POS), a
+ 732  C2D8 DD 77 0D                     ld      (ix + C_POS + 1), a
+ 733  C2DB CD 06 C1                     call    Set_Dirty
+ 734  C2DE A7                           and     a
+ 735  C2DF C9                           ret
+ 736  C2E0
+ 737  C2E0              ;  DESCHK of sector IY
+ 738  C2E0              Desc_Sum:
+ 739  C2E0 FD E5                        push    iy
+ 740  C2E2 E1                           pop     hl
+ 741  C2E3 01 0F 00                     ld      bc, 15
+ 742  C2E6 09                           add     hl, bc
+ 743  C2E7 01 0E 00                     ld      bc, 14
+ 744  C2EA CD 0F C1                     call    Sum
+ 745  C2ED 77                           ld      (hl), a
+ 746  C2EE C9                           ret
+ 747  C2EF
+ 748  C2EF              ;  A = A + D modulo 255, A and the result in 0..254
+ 749  C2EF              Add255:
+ 750  C2EF 82                           add     a, d
+ 751  C2F0 CE 00                        adc     a, 0                    ; 256 is 1
+ 752  C2F2 FE FF                        cp      255
+ 753  C2F4 C0                           ret     nz
+ 754  C2F5 AF                           xor     a
+ 755  C2F6 C9                           ret
+ 756  C2F7
+ 757  C2F7              ;  a new empty last record A of the file of channel IX, in a free
+ 758  C2F7              ;  sector, and the channel on it; Fc=1 if the cartridge is full
+ 759  C2F7              New_Rec:
+ 760  C2F7 32 17 C9                     ld      (Want), a
+ 761  C2FA CD 0C C2                     call    F_Free
+ 762  C2FD D8                           ret     c
+ 763  C2FE F5                           push    af
+ 764  C2FF CD DB C0                     call    Sec_IY
+ 765  C302 FD 36 0F 02                  ld      (iy + 15), 2            ; RECFLG: PRINT, EOF
+ 766  C306 3A 17 C9                     ld      a, (Want)
+ 767  C309 FD 77 10                     ld      (iy + 16), a
+ 768  C30C AF                           xor     a
+ 769  C30D FD 77 11                     ld      (iy + 17), a
+ 770  C310 FD 77 12                     ld      (iy + 18), a
+ 771  C313 DD E5                        push    ix
+ 772  C315 E1                           pop     hl
+ 773  C316 23                           inc     hl
+ 774  C317 FD E5                        push    iy
+ 775  C319 D1                           pop     de
+ 776  C31A 7B                           ld      a, e
+ 777  C31B C6 13                        add     a, 19
+ 778  C31D 5F                           ld      e, a
+ 779  C31E 8A                           adc     a, d
+ 780  C31F 93                           sub     e
+ 781  C320 57                           ld      d, a
+ 782  C321 01 0A 00                     ld      bc, 10
+ 783  C324 ED B0                        ldir                            ; RECNAM
+ 784  C326 13                           inc     de                      ; DATA and DCHK: zero
+ 785  C327 62                           ld      h, d
+ 786  C328 6B                           ld      l, e
+ 787  C329 36 00                        ld      (hl), 0
+ 788  C32B 13                           inc     de
+ 789  C32C 01 00 02                     ld      bc, 512
+ 790  C32F ED B0                        ldir
+ 791  C331 CD E0 C2                     call    Desc_Sum
+ 792  C334 F1                           pop     af
+ 793  C335 CD 5C C3                     call    Load_Rec
+ 794  C338 3A 17 C9                     ld      a, (Want)
+ 795  C33B DD 77 0B                     ld      (ix + C_REC), a
+ 796  C33E CD 06 C1                     call    Set_Dirty
+ 797  C341 A7                           and     a
+ 798  C342 C9                           ret
+ 799  C343
+ 800  C343              ;  ______________________________________________________________________
+ 801  C343              ;
+ 802  C343              ;  channels
+ 803  C343
+ 804  C343              ;  IX = channel D (1..4), open; Fc=1 if not.  BC changed
+ 805  C343              Chan:
+ 806  C343 7A                           ld      a, d
+ 807  C344 3D                           dec     a
+ 808  C345 FE 04                        cp      NCHAN
+ 809  C347 3F                           ccf
+ 810  C348 D8                           ret     c
+ 811  C349 0F                           rrca
+ 812  C34A 0F                           rrca
+ 813  C34B 0F                           rrca                            ; * 32
+ 814  C34C 4F                           ld      c, a                    ; DE kept: E is the byte
+ 815  C34D 06 00                        ld      b, 0
+ 816  C34F DD 21 00 CA                  ld      ix, Chans
+ 817  C353 DD 09                        add     ix, bc
+ 818  C355 DD 7E 00                     ld      a, (ix + C_MODE)
+ 819  C358 A7                           and     a
+ 820  C359 C0                           ret     nz                      ; Fc=0
+ 821  C35A 37                           scf
+ 822  C35B C9                           ret
+ 823  C35C
+ 824  C35C              ;  the record IY, sector A, becomes the one channel IX reads
+ 825  C35C              Load_Rec:
+ 826  C35C DD 77 0E                     ld      (ix + C_IDX), a
+ 827  C35F AF                           xor     a
+ 828  C360 DD 77 0C                     ld      (ix + C_POS), a
+ 829  C363 DD 77 0D                     ld      (ix + C_POS + 1), a
+ 830  C366 FD 7E 11                     ld      a, (iy + 17)
+ 831  C369 DD 77 0F                     ld      (ix + C_LEN), a
+ 832  C36C FD 7E 12                     ld      a, (iy + 18)
+ 833  C36F E6 03                        and     3                       ; never past 1023
+ 834  C371 DD 77 10                     ld      (ix + C_LEN + 1), a
+ 835  C374 FD 7E 0F                     ld      a, (iy + 15)
+ 836  C377 E6 02                        and     2
+ 837  C379 DD 77 11                     ld      (ix + C_EOF), a
+ 838  C37C C9                           ret
+ 839  C37D
+ 840  C37D              ;  one byte more read or written
+ 841  C37D              Inc_Tot:
+ 842  C37D DD 34 13                     inc     (ix + C_TOT)
+ 843  C380 C0                           ret     nz
+ 844  C381 DD 34 14                     inc     (ix + C_TOT + 1)
+ 845  C384 C0                           ret     nz
+ 846  C385 DD 34 15                     inc     (ix + C_TOT + 2)
+ 847  C388 C9                           ret
+ 848  C389
+ 849  C389              ;  $f9: OPEN #n,"D>M>name", or "D>M>U>name" for update
+ 850  C389              Open:
+ 851  C389 CD EF C0                     call    Inserted
+ 852  C38C 3E 01                        ld      a, E_NOCART
+ 853  C38E C2 3F C0                     jp      nz, Fail
+ 854  C391 DD 2A 12 C9                  ld      ix, (Res_Ptr)
+ 855  C395 DD 4E 15                     ld      c, (ix + R_LEN)
+ 856  C398 06 00                        ld      b, 0                    ; B = 3: update
+ 857  C39A 79                           ld      a, c
+ 858  C39B FE 02                        cp      2
+ 859  C39D 38 18                        jr      c, .plain
+ 860  C39F FE 0D                        cp      13
+ 861  C3A1 30 14                        jr      nc, .plain
+ 862  C3A3 DD 7E 17                     ld      a, (ix + R_NAME + 1)
+ 863  C3A6 FE 3E                        cp      '>'
+ 864  C3A8 20 0D                        jr      nz, .plain
+ 865  C3AA DD 7E 16                     ld      a, (ix + R_NAME)
+ 866  C3AD E6 DF                        and     $DF
+ 867  C3AF FE 55                        cp      'U'
+ 868  C3B1 20 0C                        jr      nz, .badname
+ 869  C3B3 06 03                        ld      b, 3
+ 870  C3B5 0D                           dec     c
+ 871  C3B6 0D                           dec     c
+ 872  C3B7 79           .plain:         ld      a, c
+ 873  C3B8 A7                           and     a
+ 874  C3B9 28 04                        jr      z, .badname
+ 875  C3BB FE 0B                        cp      11
+ 876  C3BD 38 05                        jr      c, .name
+ 877  C3BF 3E 02        .badname:       ld      a, E_NAME
+ 878  C3C1 C3 3F C0                     jp      Fail
+ 879  C3C4 32 24 C9     .name:          ld      (NLen), a
+ 880  C3C7 78                           ld      a, b
+ 881  C3C8 32 23 C9                     ld      (Req), a
+ 882  C3CB DD 21 00 CA                  ld      ix, Chans               ; a closed channel
+ 883  C3CF 11 20 00                     ld      de, C_SIZE
+ 884  C3D2 06 04                        ld      b, NCHAN
+ 885  C3D4 DD 7E 00     .free:          ld      a, (ix + C_MODE)
+ 886  C3D7 A7                           and     a
+ 887  C3D8 28 09                        jr      z, .got
+ 888  C3DA DD 19                        add     ix, de
+ 889  C3DC 10 F6                        djnz    .free
+ 890  C3DE 3E 08                        ld      a, E_NOCHAN
+ 891  C3E0 C3 3F C0                     jp      Fail
+ 892  C3E3 3E 05        .got:           ld      a, NCHAN + 1
+ 893  C3E5 90                           sub     b
+ 894  C3E6 32 1C C9                     ld      (Hnd), a
+ 895  C3E9 DD E5                        push    ix                      ; the name, blank padded
+ 896  C3EB D1                           pop     de
+ 897  C3EC 13                           inc     de
+ 898  C3ED 62                           ld      h, d
+ 899  C3EE 6B                           ld      l, e
+ 900  C3EF 06 0A                        ld      b, 10
+ 901  C3F1 36 20        .blank:         ld      (hl), ' '
+ 902  C3F3 23                           inc     hl
+ 903  C3F4 10 FB                        djnz    .blank
+ 904  C3F6 2A 12 C9                     ld      hl, (Res_Ptr)
+ 905  C3F9 01 16 00                     ld      bc, R_NAME
+ 906  C3FC 09                           add     hl, bc
+ 907  C3FD 3A 23 C9                     ld      a, (Req)
+ 908  C400 A7                           and     a
+ 909  C401 28 02                        jr      z, .nopre
+ 910  C403 23                           inc     hl                      ; past "U>"
+ 911  C404 23                           inc     hl
+ 912  C405 3A 24 C9     .nopre:         ld      a, (NLen)
+ 913  C408 4F                           ld      c, a
+ 914  C409 ED B0                        ldir
+ 915  C40B                              ; the name must not be written or updated by another
+ 916  C40B                              ; channel, nor read when updating
+ 917  C40B FD 21 00 CA                  ld      iy, Chans
+ 918  C40F 06 04                        ld      b, NCHAN
+ 919  C411 FD 7E 00     .other:         ld      a, (iy + C_MODE)
+ 920  C414 A7                           and     a
+ 921  C415 28 22                        jr      z, .onext
+ 922  C417 FE 01                        cp      1
+ 923  C419 20 06                        jr      nz, .clash
+ 924  C41B 3A 23 C9                     ld      a, (Req)
+ 925  C41E A7                           and     a
+ 926  C41F 28 18                        jr      z, .onext
+ 927  C421 C5           .clash:         push    bc
+ 928  C422 FD E5                        push    iy
+ 929  C424 11 01 00                     ld      de, C_NAME              ; Name_Is wants a sector:
+ 930  C427 FD 19                        add     iy, de                  ; IY+19 = the name there
+ 931  C429 11 ED FF                     ld      de, -19
+ 932  C42C FD 19                        add     iy, de
+ 933  C42E CD 6C C1                     call    Name_Is
+ 934  C431 FD E1                        pop     iy
+ 935  C433 C1                           pop     bc
+ 936  C434 3E 06                        ld      a, E_INUSE
+ 937  C436 CA 3F C0                     jp      z, Fail
+ 938  C439 11 20 00     .onext:         ld      de, C_SIZE
+ 939  C43C FD 19                        add     iy, de
+ 940  C43E 10 D1                        djnz    .other
+ 941  C440 3A 23 C9                     ld      a, (Req)
+ 942  C443 A7                           and     a
+ 943  C444 C4 D2 C4                     call    nz, Writable
+ 944  C447 DA 3F C0                     jp      c, Fail
+ 945  C44A                              ; read (or update) if record 0 is there
+ 946  C44A AF                           xor     a
+ 947  C44B CD 81 C1                     call    Find_Rec
+ 948  C44E 38 22                        jr      c, .write
+ 949  C450 FD CB 0F 56                  bit     2, (iy + 15)
+ 950  C454 3E 03                        ld      a, E_TYPE
+ 951  C456 C2 3F C0                     jp      nz, Fail
+ 952  C459 3A 16 C9                     ld      a, (Cur)
+ 953  C45C CD 5C C3                     call    Load_Rec
+ 954  C45F AF                           xor     a
+ 955  C460 DD 77 0B                     ld      (ix + C_REC), a
+ 956  C463 3A 15 C9                     ld      a, (Max_H)
+ 957  C466 DD 77 12                     ld      (ix + C_HEAD), a
+ 958  C469 3A 23 C9                     ld      a, (Req)
+ 959  C46C A7                           and     a
+ 960  C46D 20 51                        jr      nz, .done               ; 3: update
+ 961  C46F 3C                           inc     a                       ; 1: read
+ 962  C470 18 4E                        jr      .done
+ 963  C472 CD AC C1     .write:         call    Any_Name
+ 964  C475 3E 07                        ld      a, E_DAMAGED
+ 965  C477 CA 3F C0                     jp      z, Fail
+ 966  C47A CD D2 C4                     call    Writable
+ 967  C47D DA 3F C0                     jp      c, Fail
+ 968  C480 CD 92 C0                     call    Count
+ 969  C483 7B                           ld      a, e
+ 970  C484 3C                           inc     a
+ 971  C485 CD 40 C2                     call    Have_Free               ; one for each writer
+ 972  C488 3E 05                        ld      a, E_FULL
+ 973  C48A DA 3F C0                     jp      c, Fail
+ 974  C48D 3A 15 C9                     ld      a, (Max_H)
+ 975  C490 DD 77 12                     ld      (ix + C_HEAD), a
+ 976  C493 3A 23 C9                     ld      a, (Req)
+ 977  C496 A7                           and     a
+ 978  C497 28 0D                        jr      z, .new
+ 979  C499 AF                           xor     a                       ; update: an empty file
+ 980  C49A CD F7 C2                     call    New_Rec
+ 981  C49D 3E 05                        ld      a, E_FULL
+ 982  C49F DA 3F C0                     jp      c, Fail
+ 983  C4A2 3E 03                        ld      a, 3
+ 984  C4A4 18 1A                        jr      .done
+ 985  C4A6 AF           .new:           xor     a
+ 986  C4A7 DD 77 0B                     ld      (ix + C_REC), a
+ 987  C4AA DD 77 0C                     ld      (ix + C_POS), a
+ 988  C4AD DD 77 0D                     ld      (ix + C_POS + 1), a
+ 989  C4B0 3A 1C C9                     ld      a, (Hnd)                ; Bufs + 512 * (handle-1)
+ 990  C4B3 3D                           dec     a
+ 991  C4B4 87                           add     a, a
+ 992  C4B5 C6 CB                        add     a, high Bufs
+ 993  C4B7 DD 77 17                     ld      (ix + C_BUF + 1), a
+ 994  C4BA DD 36 16 00                  ld      (ix + C_BUF), low Bufs
+ 995  C4BE 3E 02                        ld      a, 2                    ; 2: write
+ 996  C4C0 DD 77 00     .done:          ld      (ix + C_MODE), a
+ 997  C4C3 AF                           xor     a
+ 998  C4C4 DD 77 13                     ld      (ix + C_TOT), a
+ 999  C4C7 DD 77 14                     ld      (ix + C_TOT + 1), a
+1000  C4CA DD 77 15                     ld      (ix + C_TOT + 2), a
+1001  C4CD 3A 1C C9                     ld      a, (Hnd)
+1002  C4D0 A7                           and     a
+1003  C4D1 C9                           ret
+1004  C4D2
+1005  C4D2              ;  Fc=0 if the cartridge may be written, and Build_Map done; Fc=1,
+1006  C4D2              ;  A = E_WPROT if it is write protected
+1007  C4D2              Writable:
+1008  C4D2 CD E2 C0                     call    CB_Map
+1009  C4D5 3A C2 BA                     ld      a, (WPROT)
+1010  C4D8 A7                           and     a
+1011  C4D9 3E 04                        ld      a, E_WPROT
+1012  C4DB 37                           scf
+1013  C4DC C0                           ret     nz
+1014  C4DD CD C7 C1                     call    Build_Map
+1015  C4E0 A7                           and     a
+1016  C4E1 C9                           ret
+1017  C4E2
+1018  C4E2              ;  $fa: CLOSE #; the last record of a file being written, even empty.
+1019  C4E2              ;  A channel already closed is no error, so that BASIC can let go.
+1020  C4E2              Close:
+1021  C4E2 CD 43 C3                     call    Chan
+1022  C4E5 38 10                        jr      c, .ok
+1023  C4E7 DD 7E 00                     ld      a, (ix + C_MODE)
+1024  C4EA FE 02                        cp      2
+1025  C4EC 20 05                        jr      nz, .shut
+1026  C4EE 3E 02                        ld      a, 2
+1027  C4F0 CD 62 C2                     call    Flush                   ; cannot fail: reserved
+1028  C4F3 DD 36 00 00  .shut:          ld      (ix + C_MODE), 0
+1029  C4F7 AF           .ok:            xor     a
+1030  C4F8 C9                           ret
+1031  C4F9
+1032  C4F9              ;  $fb: PRINT #, the byte E
+1033  C4F9              Output:
+1034  C4F9 CD 43 C3                     call    Chan
+1035  C4FC 3E 0B                        ld      a, E_HANDLE
+1036  C4FE DA 3F C0                     jp      c, Fail
+1037  C501 DD 7E 00                     ld      a, (ix + C_MODE)
+1038  C504 FE 03                        cp      3
+1039  C506 CA 46 C5                     jp      z, Out_Upd
+1040  C509 FE 02                        cp      2
+1041  C50B 3E 09                        ld      a, E_WRITE
+1042  C50D C2 3F C0                     jp      nz, Fail
+1043  C510 DD 7E 0D                     ld      a, (ix + C_POS + 1)
+1044  C513 FE 02                        cp      2                       ; 512 held: write them
+1045  C515 20 15                        jr      nz, .put
+1046  C517 D5                           push    de
+1047  C518 CD 92 C0                     call    Count
+1048  C51B 7B                           ld      a, e
+1049  C51C 3C                           inc     a
+1050  C51D CD 40 C2                     call    Have_Free               ; and still one each
+1051  C520 D1                           pop     de
+1052  C521 3E 05                        ld      a, E_FULL
+1053  C523 DA 3F C0                     jp      c, Fail
+1054  C526 D5                           push    de
+1055  C527 AF                           xor     a
+1056  C528 CD 62 C2                     call    Flush
+1057  C52B D1                           pop     de
+1058  C52C DD 6E 16     .put:           ld      l, (ix + C_BUF)
+1059  C52F DD 66 17                     ld      h, (ix + C_BUF + 1)
+1060  C532 DD 4E 0C                     ld      c, (ix + C_POS)
+1061  C535 DD 46 0D                     ld      b, (ix + C_POS + 1)
+1062  C538 09                           add     hl, bc
+1063  C539 73                           ld      (hl), e
+1064  C53A 03                           inc     bc
+1065  C53B DD 71 0C                     ld      (ix + C_POS), c
+1066  C53E DD 70 0D                     ld      (ix + C_POS + 1), b
+1067  C541 CD 7D C3                     call    Inc_Tot
+1068  C544 AF                           xor     a
+1069  C545 C9                           ret
+1070  C546
+1071  C546              ;  PRINT # while updating: the byte E in place, in the sector itself
+1072  C546              Out_Upd:
+1073  C546 DD 7E 0D                     ld      a, (ix + C_POS + 1)
+1074  C549 FE 02                        cp      2
+1075  C54B 20 49                        jr      nz, .put                ; inside this record
+1076  C54D DD 7E 11                     ld      a, (ix + C_EOF)
+1077  C550 A7                           and     a
+1078  C551 20 1C                        jr      nz, .extend
+1079  C553 D5                           push    de                      ; on to the next record
+1080  C554 DD 7E 0B                     ld      a, (ix + C_REC)
+1081  C557 3C                           inc     a
+1082  C558 CD 81 C1                     call    Find_Rec
+1083  C55B 38 0C                        jr      c, .lost
+1084  C55D CD 5C C3                     call    Load_Rec
+1085  C560 3A 17 C9                     ld      a, (Want)
+1086  C563 DD 77 0B                     ld      (ix + C_REC), a
+1087  C566 D1                           pop     de
+1088  C567 18 2D                        jr      .put
+1089  C569 D1           .lost:          pop     de
+1090  C56A 3E 07                        ld      a, E_DAMAGED
+1091  C56C C3 3F C0                     jp      Fail
+1092  C56F D5           .extend:        push    de                      ; past the last record
+1093  C570 CD 92 C0                     call    Count
+1094  C573 7B                           ld      a, e
+1095  C574 3C                           inc     a
+1096  C575 CD 40 C2                     call    Have_Free               ; still one each writer
+1097  C578 3E 05                        ld      a, E_FULL
+1098  C57A 38 16                        jr      c, .full
+1099  C57C DD 7E 0E                     ld      a, (ix + C_IDX)
+1100  C57F CD DB C0                     call    Sec_IY
+1101  C582 FD CB 0F 8E                  res     1, (iy + 15)            ; no longer the last
+1102  C586 CD E0 C2                     call    Desc_Sum
+1103  C589 DD 7E 0B                     ld      a, (ix + C_REC)
+1104  C58C 3C                           inc     a
+1105  C58D CD F7 C2                     call    New_Rec
+1106  C590 3E 05                        ld      a, E_FULL
+1107  C592 D1           .full:          pop     de
+1108  C593 DA 3F C0                     jp      c, Fail
+1109  C596 D5           .put:           push    de
+1110  C597 CD 06 C1                     call    Set_Dirty
+1111  C59A DD 7E 0E                     ld      a, (ix + C_IDX)
+1112  C59D CD DB C0                     call    Sec_IY
+1113  C5A0 D1                           pop     de
+1114  C5A1 FD E5                        push    iy
+1115  C5A3 E1                           pop     hl
+1116  C5A4 01 1E 00                     ld      bc, 30
+1117  C5A7 09                           add     hl, bc
+1118  C5A8 DD 4E 0C                     ld      c, (ix + C_POS)
+1119  C5AB DD 46 0D                     ld      b, (ix + C_POS + 1)
+1120  C5AE 09                           add     hl, bc
+1121  C5AF 7E                           ld      a, (hl)
+1122  C5B0 73                           ld      (hl), e
+1123  C5B1 2F                           cpl
+1124  C5B2 57                           ld      d, a                    ; 255 - old
+1125  C5B3 FD E5                        push    iy
+1126  C5B5 E1                           pop     hl
+1127  C5B6 01 1E 02                     ld      bc, 542
+1128  C5B9 09                           add     hl, bc
+1129  C5BA 7E                           ld      a, (hl)
+1130  C5BB CD EF C2                     call    Add255
+1131  C5BE 53                           ld      d, e
+1132  C5BF CD EF C2                     call    Add255                  ; + new
+1133  C5C2 77                           ld      (hl), a                 ; DCHK
+1134  C5C3 DD 6E 0C                     ld      l, (ix + C_POS)
+1135  C5C6 DD 66 0D                     ld      h, (ix + C_POS + 1)
+1136  C5C9 DD 5E 0F                     ld      e, (ix + C_LEN)
+1137  C5CC DD 56 10                     ld      d, (ix + C_LEN + 1)
+1138  C5CF A7                           and     a
+1139  C5D0 ED 52                        sbc     hl, de
+1140  C5D2 20 10                        jr      nz, .moved              ; over an old byte
+1141  C5D4 13                           inc     de                      ; a new byte: RECLEN + 1
+1142  C5D5 DD 73 0F                     ld      (ix + C_LEN), e
+1143  C5D8 DD 72 10                     ld      (ix + C_LEN + 1), d
+1144  C5DB FD 73 11                     ld      (iy + 17), e
+1145  C5DE FD 72 12                     ld      (iy + 18), d
+1146  C5E1 CD E0 C2                     call    Desc_Sum
+1147  C5E4 DD 34 0C     .moved:         inc     (ix + C_POS)
+1148  C5E7 20 03                        jr      nz, .nc
+1149  C5E9 DD 34 0D                     inc     (ix + C_POS + 1)
+1150  C5EC CD 7D C3     .nc:            call    Inc_Tot
+1151  C5EF AF                           xor     a
+1152  C5F0 C9                           ret
+1153  C5F1
+1154  C5F1              ;  $fc: INPUT #, INKEY$ #: A = the next byte; A=$fe Fc=1 at the end
+1155  C5F1              Input:
+1156  C5F1 CD 43 C3                     call    Chan
+1157  C5F4 3E 0B                        ld      a, E_HANDLE
+1158  C5F6 DA 3F C0                     jp      c, Fail
+1159  C5F9 DD 7E 00                     ld      a, (ix + C_MODE)
+1160  C5FC FE 02                        cp      2
+1161  C5FE 3E 0A                        ld      a, E_READ
+1162  C600 CA 3F C0                     jp      z, Fail
+1163  C603 DD 6E 0C     .loop:          ld      l, (ix + C_POS)
+1164  C606 DD 66 0D                     ld      h, (ix + C_POS + 1)
+1165  C609 DD 5E 0F                     ld      e, (ix + C_LEN)
+1166  C60C DD 56 10                     ld      d, (ix + C_LEN + 1)
+1167  C60F A7                           and     a
+1168  C610 ED 52                        sbc     hl, de
+1169  C612 30 1F                        jr      nc, .next
+1170  C614 DD 7E 0E                     ld      a, (ix + C_IDX)
+1171  C617 CD AF C0                     call    Sec
+1172  C61A DD 4E 0C                     ld      c, (ix + C_POS)
+1173  C61D DD 46 0D                     ld      b, (ix + C_POS + 1)
+1174  C620 09                           add     hl, bc
+1175  C621 01 1E 00                     ld      bc, 30
+1176  C624 09                           add     hl, bc
+1177  C625 DD 34 0C                     inc     (ix + C_POS)
+1178  C628 20 03                        jr      nz, .nc
+1179  C62A DD 34 0D                     inc     (ix + C_POS + 1)
+1180  C62D CD 7D C3     .nc:            call    Inc_Tot
+1181  C630 7E                           ld      a, (hl)
+1182  C631 A7                           and     a                       ; Fc=0
+1183  C632 C9                           ret
+1184  C633 DD 7E 11     .next:          ld      a, (ix + C_EOF)
+1185  C636 A7                           and     a
+1186  C637 C2 52 C6                     jp      nz, Eof
+1187  C63A DD 7E 0B                     ld      a, (ix + C_REC)
+1188  C63D 3C                           inc     a
+1189  C63E CD 81 C1                     call    Find_Rec
+1190  C641 38 0B                        jr      c, .lost
+1191  C643 CD 5C C3                     call    Load_Rec
+1192  C646 3A 17 C9                     ld      a, (Want)
+1193  C649 DD 77 0B                     ld      (ix + C_REC), a
+1194  C64C 18 B5                        jr      .loop
+1195  C64E DD 36 11 02  .lost:          ld      (ix + C_EOF), 2         ; a record is missing
+1196  C652 3E FE        Eof:            ld      a, $fe
+1197  C654 37                           scf
+1198  C655 C9                           ret
+1199  C656
+1200  C656              ;  $fd: RETURN #: DEHL = the bytes read or written so far
+1201  C656              Get_Ptr:
+1202  C656 CD 43 C3                     call    Chan
+1203  C659 3E 0B                        ld      a, E_HANDLE
+1204  C65B DA 3F C0                     jp      c, Fail
+1205  C65E              Tot_Out:
+1206  C65E DD 6E 13                     ld      l, (ix + C_TOT)
+1207  C661 DD 66 14                     ld      h, (ix + C_TOT + 1)
+1208  C664 DD 5E 15                     ld      e, (ix + C_TOT + 2)
+1209  C667 16 00                        ld      d, 0
+1210  C669 AF                           xor     a
+1211  C66A C9                           ret
+1212  C66B
+1213  C66B              ;  $ff: DIM #: DEHL = the size of the file (updating too); while
+1214  C66B              ;  writing, what is written so far
+1215  C66B              Get_Size:
+1216  C66B CD 43 C3                     call    Chan
+1217  C66E 3E 0B                        ld      a, E_HANDLE
+1218  C670 DA 3F C0                     jp      c, Fail
+1219  C673 DD 7E 00                     ld      a, (ix + C_MODE)
+1220  C676 FE 02                        cp      2
+1221  C678 28 E4                        jr      z, Tot_Out
+1222  C67A 21 00 00                     ld      hl, 0                   ; MDR-SIZE
+1223  C67D 22 1D C9                     ld      (Acc), hl
+1224  C680 AF                           xor     a
+1225  C681 32 1F C9                     ld      (Acc + 2), a
+1226  C684 32 16 C9     .loop:          ld      (Cur), a
+1227  C687 CD DB C0                     call    Sec_IY
+1228  C68A CD 6C C1                     call    Name_Is
+1229  C68D 20 18                        jr      nz, .next
+1230  C68F CD 4D C1                     call    Is_Used
+1231  C692 20 13                        jr      nz, .next
+1232  C694 2A 1D C9                     ld      hl, (Acc)
+1233  C697 FD 5E 11                     ld      e, (iy + 17)
+1234  C69A FD 56 12                     ld      d, (iy + 18)
+1235  C69D 19                           add     hl, de
+1236  C69E 22 1D C9                     ld      (Acc), hl
+1237  C6A1 30 04                        jr      nc, .next
+1238  C6A3 21 1F C9                     ld      hl, Acc + 2
+1239  C6A6 34                           inc     (hl)
+1240  C6A7 3A 16 C9     .next:          ld      a, (Cur)
+1241  C6AA 3C                           inc     a
+1242  C6AB FE FE                        cp      NSECT
+1243  C6AD 38 D5                        jr      c, .loop
+1244  C6AF 2A 1D C9                     ld      hl, (Acc)
+1245  C6B2 3A 1F C9                     ld      a, (Acc + 2)
+1246  C6B5 5F                           ld      e, a
+1247  C6B6 16 00                        ld      d, 0
+1248  C6B8 AF                           xor     a
+1249  C6B9 C9                           ret
+1250  C6BA
+1251  C6BA              ;  $fe: GOTO #: the next byte read (or written, updating) is byte
+1252  C6BA              ;  IXHL of the file; not while writing.  Past the end: A=$fe Fc=1, and
+1253  C6BA              ;  the pointer at the end
+1254  C6BA              Set_Ptr:
+1255  C6BA 22 20 C9                     ld      (Tgt), hl
+1256  C6BD CD 43 C3                     call    Chan
+1257  C6C0 3E 0B                        ld      a, E_HANDLE
+1258  C6C2 DA 3F C0                     jp      c, Fail
+1259  C6C5 DD 7E 00                     ld      a, (ix + C_MODE)
+1260  C6C8 FE 02                        cp      2
+1261  C6CA 3E 0A                        ld      a, E_READ
+1262  C6CC CA 3F C0                     jp      z, Fail
+1263  C6CF 2A 12 C9                     ld      hl, (Res_Ptr)
+1264  C6D2 01 22 00                     ld      bc, R_IXO
+1265  C6D5 09                           add     hl, bc
+1266  C6D6 7E                           ld      a, (hl)                 ; IXL: bits 16-23
+1267  C6D7 32 22 C9                     ld      (Tgt + 2), a
+1268  C6DA 23                           inc     hl
+1269  C6DB 7E                           ld      a, (hl)                 ; IXH: bits 24-31, none
+1270  C6DC A7                           and     a
+1271  C6DD C2 52 C6                     jp      nz, Eof
+1272  C6E0 AF                           xor     a                       ; from record 0
+1273  C6E1 CD 81 C1                     call    Find_Rec
+1274  C6E4 DA 52 C6                     jp      c, Eof
+1275  C6E7 CD 5C C3                     call    Load_Rec
+1276  C6EA AF                           xor     a
+1277  C6EB DD 77 0B                     ld      (ix + C_REC), a
+1278  C6EE 32 1D C9                     ld      (Acc), a                ; bytes before the record
+1279  C6F1 32 1E C9                     ld      (Acc + 1), a
+1280  C6F4 32 1F C9                     ld      (Acc + 2), a
+1281  C6F7 3A 22 C9     .loop:          ld      a, (Tgt + 2)            ; T <= LEN: there
+1282  C6FA A7                           and     a
+1283  C6FB 20 10                        jr      nz, .skip
+1284  C6FD 2A 20 C9                     ld      hl, (Tgt)
+1285  C700 DD 5E 0F                     ld      e, (ix + C_LEN)
+1286  C703 DD 56 10                     ld      d, (ix + C_LEN + 1)
+1287  C706 A7                           and     a
+1288  C707 ED 52                        sbc     hl, de
+1289  C709 28 50                        jr      z, .here
+1290  C70B 38 4E                        jr      c, .here
+1291  C70D DD 7E 11     .skip:          ld      a, (ix + C_EOF)
+1292  C710 A7                           and     a
+1293  C711 20 3C                        jr      nz, .end
+1294  C713 DD 7E 0B                     ld      a, (ix + C_REC)
+1295  C716 3C                           inc     a
+1296  C717 CD 81 C1                     call    Find_Rec
+1297  C71A 38 2F                        jr      c, .lost
+1298  C71C F5                           push    af
+1299  C71D 2A 20 C9                     ld      hl, (Tgt)               ; T -= LEN
+1300  C720 DD 5E 0F                     ld      e, (ix + C_LEN)
+1301  C723 DD 56 10                     ld      d, (ix + C_LEN + 1)
+1302  C726 A7                           and     a
+1303  C727 ED 52                        sbc     hl, de
+1304  C729 22 20 C9                     ld      (Tgt), hl
+1305  C72C 30 04                        jr      nc, .nb
+1306  C72E 21 22 C9                     ld      hl, Tgt + 2
+1307  C731 35                           dec     (hl)
+1308  C732 2A 1D C9     .nb:            ld      hl, (Acc)               ; A += LEN
+1309  C735 19                           add     hl, de
+1310  C736 22 1D C9                     ld      (Acc), hl
+1311  C739 30 04                        jr      nc, .na
+1312  C73B 21 1F C9                     ld      hl, Acc + 2
+1313  C73E 34                           inc     (hl)
+1314  C73F F1           .na:            pop     af
+1315  C740 CD 5C C3                     call    Load_Rec
+1316  C743 3A 17 C9                     ld      a, (Want)
+1317  C746 DD 77 0B                     ld      (ix + C_REC), a
+1318  C749 18 AC                        jr      .loop
+1319  C74B DD 36 11 02  .lost:          ld      (ix + C_EOF), 2         ; a record is missing
+1320  C74F DD 5E 0F     .end:           ld      e, (ix + C_LEN)         ; at the end
+1321  C752 DD 56 10                     ld      d, (ix + C_LEN + 1)
+1322  C755 CD 64 C7                     call    .at
+1323  C758 C3 52 C6                     jp      Eof
+1324  C75B ED 5B 20 C9  .here:          ld      de, (Tgt)
+1325  C75F CD 64 C7                     call    .at
+1326  C762 AF                           xor     a
+1327  C763 C9                           ret
+1328  C764 DD 73 0C     .at:            ld      (ix + C_POS), e         ; position DE, total A+DE
+1329  C767 DD 72 0D                     ld      (ix + C_POS + 1), d
+1330  C76A 2A 1D C9                     ld      hl, (Acc)
+1331  C76D 19                           add     hl, de
+1332  C76E DD 75 13                     ld      (ix + C_TOT), l
+1333  C771 DD 74 14                     ld      (ix + C_TOT + 1), h
+1334  C774 3A 1F C9                     ld      a, (Acc + 2)
+1335  C777 CE 00                        adc     a, 0
+1336  C779 DD 77 15                     ld      (ix + C_TOT + 2), a
+1337  C77C C9                           ret
+1338  C77D
+1339  C77D              Code_End:
+1340  C77D                              ENT
+1341  098E 8A 00                        dw      Res + R_PAGES           ; page 0: its patch
+1342  0990                              ; the 17 pages of the image: nothing preloaded
+1343  0990                              DUP     NPAGES - 1, k
+1344  0990 01          >                db      1
+1345  0991 00 00       >                dw      0
+1346  0993 8B 00       >                dw      Res + R_PAGES + k + 1
+1344  0995 01          >                db      1
+1345  0996 00 00       >                dw      0
+1346  0998 8C 00       >                dw      Res + R_PAGES + k + 1
+1344  099A 01          >                db      1
+1345  099B 00 00       >                dw      0
+1346  099D 8D 00       >                dw      Res + R_PAGES + k + 1
+1344  099F 01          >                db      1
+1345  09A0 00 00       >                dw      0
+1346  09A2 8E 00       >                dw      Res + R_PAGES + k + 1
+1344  09A4 01          >                db      1
+1345  09A5 00 00       >                dw      0
+1346  09A7 8F 00       >                dw      Res + R_PAGES + k + 1
+1344  09A9 01          >                db      1
+1345  09AA 00 00       >                dw      0
+1346  09AC 90 00       >                dw      Res + R_PAGES + k + 1
+1344  09AE 01          >                db      1
+1345  09AF 00 00       >                dw      0
+1346  09B1 91 00       >                dw      Res + R_PAGES + k + 1
+1344  09B3 01          >                db      1
+1345  09B4 00 00       >                dw      0
+1346  09B6 92 00       >                dw      Res + R_PAGES + k + 1
+1344  09B8 01          >                db      1
+1345  09B9 00 00       >                dw      0
+1346  09BB 93 00       >                dw      Res + R_PAGES + k + 1
+1344  09BD 01          >                db      1
+1345  09BE 00 00       >                dw      0
+1346  09C0 94 00       >                dw      Res + R_PAGES + k + 1
+1344  09C2 01          >                db      1
+1345  09C3 00 00       >                dw      0
+1346  09C5 95 00       >                dw      Res + R_PAGES + k + 1
+1344  09C7 01          >                db      1
+1345  09C8 00 00       >                dw      0
+1346  09CA 96 00       >                dw      Res + R_PAGES + k + 1
+1344  09CC 01          >                db      1
+1345  09CD 00 00       >                dw      0
+1346  09CF 97 00       >                dw      Res + R_PAGES + k + 1
+1344  09D1 01          >                db      1
+1345  09D2 00 00       >                dw      0
+1346  09D4 98 00       >                dw      Res + R_PAGES + k + 1
+1344  09D6 01          >                db      1
+1345  09D7 00 00       >                dw      0
+1346  09D9 99 00       >                dw      Res + R_PAGES + k + 1
+1344  09DB 01          >                db      1
+1345  09DC 00 00       >                dw      0
+1346  09DE 9A 00       >                dw      Res + R_PAGES + k + 1
+1344  09E0 01          >                db      1
+1345  09E1 00 00       >                dw      0
+1346  09E3 9B 00       >                dw      Res + R_PAGES + k + 1
+1347  09E5                              EDUP
+1348  09E5                              OUTEND
+1349  09E5
+1350  09E5              ;  ______________________________________________________________________
+1351  09E5              ;
+1352  09E5              ;  the variables of the code page, past what is preloaded (zeroed by
+1353  09E5              ;  .install)
+1354  09E5
+1355  09E5              Map             equ     (Code_End + 255) & $FF00        ; 256 bytes
+1356  09E5              Pg              equ     Map + 256                       ; 18 page ids
+1357  09E5              Res_Ptr         equ     Pg + NPAGES
+1358  09E5              Last_Err        equ     Res_Ptr + 2
+1359  09E5              Max_H           equ     Last_Err + 1
+1360  09E5              Cur             equ     Max_H + 1
+1361  09E5              Want            equ     Cur + 1
+1362  09E5              Head            equ     Want + 1
+1363  09E5              Need            equ     Head + 1
+1364  09E5              Num             equ     Need + 1
+1365  09E5              Flg             equ     Num + 1
+1366  09E5              Hnd             equ     Flg + 1
+1367  09E5              Acc             equ     Hnd + 1                         ; 3 bytes
+1368  09E5              Tgt             equ     Acc + 3                         ; 3 bytes
+1369  09E5              Req             equ     Tgt + 3                         ; 3: update
+1370  09E5              NLen            equ     Req + 1
+1371  09E5              Chans           equ     (NLen + 1 + 255) & $FF00        ; 4 x 32
+1372  09E5              Bufs            equ     Chans + 256                     ; 4 x 512
+1373  09E5              Area_End        equ     Bufs + 512 * NCHAN
+1374  09E5
+1375  09E5                              ASSERT  Area_End <= $E000
+1376  09E5                              DISPLAY "mdr.drv: driver ", /D, Drv_End - Drv_Start, " bytes"
+1377  09E5                              DISPLAY "mdr.drv: code page ", /D, Code_End - Code_Start
+1378  09E5                              DISPLAY "mdr.drv: free in page 0 ", /D, $E000 - Area_End
+1379  09E5
+# file closed: mdr_drv.asm

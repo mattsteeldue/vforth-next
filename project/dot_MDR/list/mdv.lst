@@ -1,0 +1,812 @@
+# file opened: mdv.asm
+  1   0000              ;  ______________________________________________________________________
+  2   0000              ;
+  3   0000              ;  mdv.asm  --  .MDV  dot-command for NextZXOS: the hand that puts a
+  4   0000              ;  cartridge image into the Microdrive driver (mdr.drv) and takes it out
+  5   0000              ;
+  6   0000              ;  v-Forth 1.8 companion tool - 2026-12-04
+  7   0000              ;  MIT License (c) 1990-2026 Matteo Vitturi
+  8   0000              ;
+  9   0000              ;      .mdv                    what is inserted, channels open, last error
+ 10   0000              ;      .mdv insert M2.MDR      the image into the pages of the driver
+ 11   0000              ;      .mdv eject              written back to the SD card if changed
+ 12   0000              ;      .mdv discard            taken out, the changes lost
+ 13   0000              ;
+ 14   0000              ;  The driver (project/drv_MDR/source/mdr_drv.asm) can reach no file:
+ 15   0000              ;  the whole image (137923 bytes) lives in its pages 1..17, which this
+ 16   0000              ;  dot maps one at a time on MMU5 ($A000), or on MMU6 when BASIC's stack
+ 17   0000              ;  is there, and fills or empties with F_READ / F_WRITE.  The page ids
+ 18   0000              ;  come from the driver (call B=1), the channels open from call B=2.
+ 19   0000              ;  The control block, at $1C00 of page 17, says what is inserted:
+ 20   0000              ;  "MDRV", the flag "changed" set by the driver, the full path of the
+ 21   0000              ;  file (F_GETCWD of the name given, plus the name), so that eject
+ 22   0000              ;  finds it from any directory.
+ 23   0000              ;
+ 24   0000              ;  Insert and eject are refused while a channel is open; insert is
+ 25   0000              ;  refused over a changed cartridge (eject or discard it first).
+ 26   0000              ;  Plan: planners/MDR-CHANNEL-PLAN.md.
+ 27   0000              ;
+ 28   0000              ;  Build (from project/dot_MDR):
+ 29   0000              ;      sjasmplus --zxnext --lst=list/mdv.lst source/mdv.asm
+ 30   0000              ;  -> output/mdv, to be copied to C:/DOT/MDV
+ 31   0000              ;  ______________________________________________________________________
+ 32   0000
+ 33   0000                              DEVICE  ZXSPECTRUMNEXT
+ 34   0000
+ 35   0000              DRV_ID          equ     'M'
+ 36   0000              IMAGE           equ     254 * 543 + 1   ; 137923
+ 37   0000              LAST            equ     IMAGE - 16 * $2000      ; bytes in page 17: 6851
+ 38   0000              CB_OFF          equ     $1C00           ; control block in page 17
+ 39   0000              CB_DIRTY        equ     4
+ 40   0000              CB_PATH         equ     8
+ 41   0000
+ 42   0000              F_OPEN          equ     $9A
+ 43   0000              F_CLOSE         equ     $9B
+ 44   0000              F_READ          equ     $9D
+ 45   0000              F_WRITE         equ     $9E
+ 46   0000              F_GETCWD        equ     $A8
+ 47   0000              M_DRVAPI        equ     $92
+ 48   0000
+ 49   0000                              org     $2000
+ 50   2000
+ 51   2000              ;  ______________________________________________________________________
+ 52   2000              ;
+ 53   2000              ;  entry: HL = the arguments, ended by $0D, ':' or $00 (0 if none)
+ 54   2000
+ 55   2000              Start:
+ 56   2000 ED 73 ED 25                  ld      (Saved_SP), sp
+ 57   2004 DD 22 EF 25                  ld      (Saved_IX), ix
+ 58   2008 3E FF                        ld      a, $FF
+ 59   200A 32 F1 25                     ld      (Handle), a
+ 60   200D AF                           xor     a
+ 61   200E 32 F2 25                     ld      (Slot_Reg), a           ; no page mapped yet
+ 62   2011 7C                           ld      a, h
+ 63   2012 B5                           or      l
+ 64   2013 28 08                        jr      z, .none
+ 65   2015 11 16 26                     ld      de, Word
+ 66   2018 CD 7B 20                     call    Get_Word
+ 67   201B 20 03                        jr      nz, .verb
+ 68   201D C3 1F 23     .none:          jp      Show
+ 69   2020 E5           .verb:          push    hl
+ 70   2021 11 CE 23                     ld      de, Txt_Insert
+ 71   2024 CD A3 20                     call    Is_Word
+ 72   2027 E1                           pop     hl
+ 73   2028 CA 4A 21                     jp      z, Insert
+ 74   202B 11 D5 23                     ld      de, Txt_Eject
+ 75   202E CD A3 20                     call    Is_Word
+ 76   2031 3E 00                        ld      a, 0
+ 77   2033 CA 6A 22                     jp      z, Eject
+ 78   2036 11 DB 23                     ld      de, Txt_Discard
+ 79   2039 CD A3 20                     call    Is_Word
+ 80   203C 3E 01                        ld      a, 1
+ 81   203E CA 6A 22                     jp      z, Eject
+ 82   2041              Usage:
+ 83   2041 21 25 25                     ld      hl, Err_Usage
+ 84   2044              ;  give up: the file closed, the page put back, message at HL
+ 85   2044              Fail:
+ 86   2044 E5                           push    hl
+ 87   2045 CD 5D 20                     call    Restore
+ 88   2048 E1                           pop     hl
+ 89   2049 ED 7B ED 25                  ld      sp, (Saved_SP)
+ 90   204D DD 2A EF 25                  ld      ix, (Saved_IX)
+ 91   2051 AF                           xor     a                       ; A=0, Fc=1: HL is the text
+ 92   2052 37                           scf
+ 93   2053 C9                           ret
+ 94   2054
+ 95   2054              Done:
+ 96   2054 CD 5D 20                     call    Restore
+ 97   2057 DD 2A EF 25                  ld      ix, (Saved_IX)
+ 98   205B AF                           xor     a
+ 99   205C C9                           ret
+100   205D
+101   205D              ;  close the file and put back the page of the slot
+102   205D              Restore:
+103   205D 3A F1 25                     ld      a, (Handle)
+104   2060 3C                           inc     a
+105   2061 28 08                        jr      z, .page
+106   2063 3D                           dec     a
+107   2064 CF                           rst     $08
+108   2065 9B                           db      F_CLOSE
+109   2066 3E FF                        ld      a, $FF
+110   2068 32 F1 25                     ld      (Handle), a
+111   206B 3A F2 25     .page:          ld      a, (Slot_Reg)
+112   206E A7                           and     a
+113   206F C8                           ret     z
+114   2070 3A F3 25                     ld      a, (Saved_Page)
+115   2073 CD 0A 21                     call    Map
+116   2076 AF                           xor     a
+117   2077 32 F2 25                     ld      (Slot_Reg), a
+118   207A C9                           ret
+119   207B
+120   207B              ;  ______________________________________________________________________
+121   207B              ;
+122   207B              ;  command line
+123   207B
+124   207B              ;  copy the next blank-delimited word at HL into a z-string at DE,
+125   207B              ;  63 bytes at most; HL left past it.  Z if there was none.
+126   207B              Get_Word:
+127   207B 7E                           ld      a, (hl)
+128   207C FE 20                        cp      ' '
+129   207E 20 03                        jr      nz, .start
+130   2080 23                           inc     hl
+131   2081 18 F8                        jr      Get_Word
+132   2083 06 3F        .start:         ld      b, 63
+133   2085 0E 00                        ld      c, 0
+134   2087 7E           .loop:          ld      a, (hl)
+135   2088 CD 98 20                     call    Word_End
+136   208B 28 06                        jr      z, .done
+137   208D 12                           ld      (de), a
+138   208E 13                           inc     de
+139   208F 23                           inc     hl
+140   2090 0C                           inc     c
+141   2091 10 F4                        djnz    .loop
+142   2093 AF           .done:          xor     a
+143   2094 12                           ld      (de), a
+144   2095 79                           ld      a, c
+145   2096 A7                           and     a
+146   2097 C9                           ret
+147   2098
+148   2098              ;  Z if A ends a word
+149   2098              Word_End:
+150   2098 A7                           and     a
+151   2099 C8                           ret     z
+152   209A FE 20                        cp      ' '
+153   209C C8                           ret     z
+154   209D FE 0D                        cp      $0D
+155   209F C8                           ret     z
+156   20A0 FE 3A                        cp      ':'
+157   20A2 C9                           ret
+158   20A3
+159   20A3              ;  Z if Word is the z-string at DE, letters in either case
+160   20A3              Is_Word:
+161   20A3 21 16 26                     ld      hl, Word
+162   20A6 7E           .loop:          ld      a, (hl)
+163   20A7 F6 20                        or      $20
+164   20A9 4F                           ld      c, a
+165   20AA 1A                           ld      a, (de)
+166   20AB F6 20                        or      $20
+167   20AD B9                           cp      c
+168   20AE C0                           ret     nz
+169   20AF 1A                           ld      a, (de)
+170   20B0 A7                           and     a
+171   20B1 C8                           ret     z
+172   20B2 23                           inc     hl
+173   20B3 13                           inc     de
+174   20B4 18 F0                        jr      .loop
+175   20B6
+176   20B6              ;  ______________________________________________________________________
+177   20B6              ;
+178   20B6              ;  the driver
+179   20B6
+180   20B6              ;  B = call, E = parameter -> the driver's registers; Fail if absent
+181   20B6              Drv:
+182   20B6 0E 4D                        ld      c, DRV_ID
+183   20B8 CF                           rst     $08
+184   20B9 92                           db      M_DRVAPI
+185   20BA D0                           ret     nc
+186   20BB A7                           and     a
+187   20BC 21 48 25                     ld      hl, Err_Driver
+188   20BF CA 44 20                     jp      z, Fail                 ; A=0: not installed
+189   20C2 21 5D 25                     ld      hl, Err_Call
+190   20C5 C3 44 20                     jp      Fail
+191   20C8
+192   20C8              ;  D = channels open, E = writing, C = last error
+193   20C8              Drv_Status:
+194   20C8 06 02                        ld      b, 2
+195   20CA 18 EA                        jr      Drv
+196   20CC
+197   20CC              ;  the 18 page ids into Pages; the slot chosen, its page saved
+198   20CC              Get_Pages:
+199   20CC 1E 00                        ld      e, 0
+200   20CE D5           .loop:          push    de
+201   20CF 06 01                        ld      b, 1
+202   20D1 CD B6 20                     call    Drv
+203   20D4 7B                           ld      a, e
+204   20D5 D1                           pop     de
+205   20D6 21 FC 25                     ld      hl, Pages
+206   20D9 16 00                        ld      d, 0
+207   20DB 19                           add     hl, de
+208   20DC 77                           ld      (hl), a
+209   20DD 1C                           inc     e
+210   20DE 7B                           ld      a, e
+211   20DF FE 12                        cp      18
+212   20E1 38 EB                        jr      c, .loop
+213   20E3                              ; MMU5 ($A000) unless the stack is there: then MMU6
+214   20E3 21 C0 FF                     ld      hl, -64
+215   20E6 39                           add     hl, sp
+216   20E7 7C                           ld      a, h
+217   20E8 E6 E0                        and     $E0
+218   20EA FE A0                        cp      $A0
+219   20EC 3E 55                        ld      a, $55
+220   20EE 26 A0                        ld      h, $A0
+221   20F0 20 03                        jr      nz, .slot
+222   20F2 3C                           inc     a
+223   20F3 26 C0                        ld      h, $C0
+224   20F5 2E 00        .slot:          ld      l, 0
+225   20F7 22 F4 25                     ld      (Win), hl
+226   20FA 01 3B 24                     ld      bc, $243B
+227   20FD ED 79                        out     (c), a
+228   20FF 04                           inc     b
+229   2100 ED 58                        in      e, (c)
+230   2102 32 F2 25                     ld      (Slot_Reg), a
+231   2105 7B                           ld      a, e
+232   2106 32 F3 25                     ld      (Saved_Page), a
+233   2109 C9                           ret
+234   210A
+235   210A              ;  map page A on the slot
+236   210A              Map:
+237   210A 5F                           ld      e, a
+238   210B 3A F2 25                     ld      a, (Slot_Reg)
+239   210E 01 3B 24                     ld      bc, $243B
+240   2111 ED 79                        out     (c), a
+241   2113 04                           inc     b
+242   2114 ED 59                        out     (c), e
+243   2116 C9                           ret
+244   2117
+245   2117              ;  map page n = A (0..17) of the driver
+246   2117              Map_N:
+247   2117 21 FC 25                     ld      hl, Pages
+248   211A 85                           add     a, l
+249   211B 6F                           ld      l, a
+250   211C 30 01                        jr      nc, .nc
+251   211E 24                           inc     h
+252   211F 7E           .nc:            ld      a, (hl)
+253   2120 18 E8                        jr      Map
+254   2122
+255   2122              ;  page 17 mapped, HL = the control block; Z if a cartridge is there
+256   2122              CB:
+257   2122 3E 11                        ld      a, 17
+258   2124 CD 17 21                     call    Map_N
+259   2127 2A F4 25                     ld      hl, (Win)
+260   212A 01 00 1C                     ld      bc, CB_OFF
+261   212D 09                           add     hl, bc
+262   212E E5                           push    hl
+263   212F 11 E3 23                     ld      de, Txt_Magic
+264   2132 06 04                        ld      b, 4
+265   2134 1A           .loop:          ld      a, (de)
+266   2135 BE                           cp      (hl)
+267   2136 20 04                        jr      nz, .out
+268   2138 23                           inc     hl
+269   2139 13                           inc     de
+270   213A 10 F8                        djnz    .loop
+271   213C E1           .out:           pop     hl
+272   213D C9                           ret
+273   213E
+274   213E              ;  refuse while a channel is open
+275   213E              No_Channels:
+276   213E CD C8 20                     call    Drv_Status
+277   2141 7A                           ld      a, d
+278   2142 A7                           and     a
+279   2143 C8                           ret     z
+280   2144 21 6A 25                     ld      hl, Err_Open
+281   2147 C3 44 20                     jp      Fail
+282   214A
+283   214A              ;  ______________________________________________________________________
+284   214A              ;
+285   214A              ;  .mdv insert file
+286   214A
+287   214A              Insert:
+288   214A 11 56 26                     ld      de, Fname
+289   214D CD 7B 20                     call    Get_Word
+290   2150 CA 41 20                     jp      z, Usage
+291   2153 CD 3E 21                     call    No_Channels
+292   2156 CD CC 20                     call    Get_Pages
+293   2159 CD 22 21                     call    CB
+294   215C 20 0C                        jr      nz, .empty
+295   215E 01 04 00                     ld      bc, CB_DIRTY
+296   2161 09                           add     hl, bc
+297   2162 7E                           ld      a, (hl)
+298   2163 A7                           and     a
+299   2164 21 82 25                     ld      hl, Err_Dirty
+300   2167 C2 44 20                     jp      nz, Fail
+301   216A CD 22 21     .empty:         call    CB                      ; nothing inserted, now
+302   216D AF                           xor     a
+303   216E 77                           ld      (hl), a
+304   216F                              ; the full path: the directory of the name, then the name
+305   216F 21 96 26                     ld      hl, Path
+306   2172 E5                           push    hl
+307   2173 DD E1                        pop     ix
+308   2175 11 56 26                     ld      de, Fname
+309   2178 3E FF                        ld      a, $FF                  ; the directory of DE
+310   217A CF                           rst     $08
+311   217B A8                           db      F_GETCWD
+312   217C 30 04                        jr      nc, .dir
+313   217E AF                           xor     a
+314   217F 32 96 26                     ld      (Path), a               ; no directory: as given
+315   2182 21 96 26     .dir:           ld      hl, Path
+316   2185 AF                           xor     a
+317   2186 01 00 00                     ld      bc, 0
+318   2189 ED B1                        cpir                            ; past the 0
+319   218B 2B                           dec     hl
+320   218C 7D                           ld      a, l
+321   218D FE 96                        cp      low Path
+322   218F 28 0A                        jr      z, .base                ; empty
+323   2191 2B                           dec     hl
+324   2192 7E                           ld      a, (hl)
+325   2193 23                           inc     hl
+326   2194 FE 2F                        cp      '/'
+327   2196 28 03                        jr      z, .base
+328   2198 36 2F                        ld      (hl), '/'
+329   219A 23                           inc     hl
+330   219B EB           .base:          ex      de, hl                  ; the name past / \ :
+331   219C 21 56 26                     ld      hl, Fname
+332   219F 44                           ld      b, h
+333   21A0 4D                           ld      c, l
+334   21A1 7E           .scan:          ld      a, (hl)
+335   21A2 A7                           and     a
+336   21A3 28 11                        jr      z, .copy
+337   21A5 23                           inc     hl
+338   21A6 FE 2F                        cp      '/'
+339   21A8 28 08                        jr      z, .cut
+340   21AA FE 5C                        cp      $5C                     ; backslash
+341   21AC 28 04                        jr      z, .cut
+342   21AE FE 3A                        cp      ':'
+343   21B0 20 EF                        jr      nz, .scan
+344   21B2 44           .cut:           ld      b, h
+345   21B3 4D                           ld      c, l
+346   21B4 18 EB                        jr      .scan
+347   21B6 60           .copy:          ld      h, b
+348   21B7 69                           ld      l, c
+349   21B8 7E           .cp:            ld      a, (hl)
+350   21B9 12                           ld      (de), a
+351   21BA 23                           inc     hl
+352   21BB 13                           inc     de
+353   21BC A7                           and     a
+354   21BD 20 F9                        jr      nz, .cp
+355   21BF                              ; the image, page by page
+356   21BF 21 56 26                     ld      hl, Fname
+357   21C2 06 01                        ld      b, $01                  ; read
+358   21C4 CD 5A 22                     call    Open
+359   21C7 21 AD 25                     ld      hl, Err_Cannot
+360   21CA DA 44 20                     jp      c, Fail
+361   21CD AF                           xor     a
+362   21CE 32 F6 25     .page:          ld      (Pg_N), a
+363   21D1 3C                           inc     a
+364   21D2 CD 17 21                     call    Map_N
+365   21D5 CD 4D 22                     call    Count_Of
+366   21D8 3A F1 25                     ld      a, (Handle)
+367   21DB 2A F4 25                     ld      hl, (Win)
+368   21DE E5                           push    hl
+369   21DF DD E1                        pop     ix
+370   21E1 C5                           push    bc
+371   21E2 CF                           rst     $08
+372   21E3 9D                           db      F_READ
+373   21E4 C1                           pop     bc
+374   21E5 21 C1 25                     ld      hl, Err_Read
+375   21E8 DA 44 20                     jp      c, Fail
+376   21EB EB                           ex      de, hl
+377   21EC A7                           and     a
+378   21ED ED 42                        sbc     hl, bc
+379   21EF 21 D6 25                     ld      hl, Err_Size
+380   21F2 C2 44 20                     jp      nz, Fail
+381   21F5 3A F6 25                     ld      a, (Pg_N)
+382   21F8 3C                           inc     a
+383   21F9 FE 11                        cp      17
+384   21FB 38 D1                        jr      c, .page
+385   21FD 2A F4 25                     ld      hl, (Win)               ; and not one byte more
+386   2200 01 C3 1A                     ld      bc, LAST
+387   2203 09                           add     hl, bc
+388   2204 E5                           push    hl
+389   2205 DD E1                        pop     ix
+390   2207 01 01 00                     ld      bc, 1
+391   220A 3A F1 25                     ld      a, (Handle)
+392   220D CF                           rst     $08
+393   220E 9D                           db      F_READ
+394   220F 21 C1 25                     ld      hl, Err_Read
+395   2212 DA 44 20                     jp      c, Fail
+396   2215 7A                           ld      a, d
+397   2216 B3                           or      e
+398   2217 21 D6 25                     ld      hl, Err_Size
+399   221A C2 44 20                     jp      nz, Fail
+400   221D                              ; inserted: the control block
+401   221D CD 22 21                     call    CB
+402   2220 EB                           ex      de, hl
+403   2221 21 E3 23                     ld      hl, Txt_Magic
+404   2224 01 04 00                     ld      bc, 4
+405   2227 ED B0                        ldir
+406   2229 AF                           xor     a
+407   222A 12                           ld      (de), a                 ; not changed
+408   222B 21 04 00                     ld      hl, CB_PATH - 4
+409   222E 19                           add     hl, de
+410   222F EB                           ex      de, hl
+411   2230 21 96 26                     ld      hl, Path
+412   2233 01 00 01                     ld      bc, 256
+413   2236 ED B0                        ldir
+414   2238 CD 5D 20                     call    Restore
+415   223B 21 E7 23                     ld      hl, Txt_Inserted
+416   223E CD C5 23                     call    Type_Z
+417   2241 21 96 26                     ld      hl, Path
+418   2244 CD C5 23                     call    Type_Z
+419   2247 CD C1 23                     call    Cr
+420   224A C3 54 20                     jp      Done
+421   224D
+422   224D              ;  BC = the bytes of page Pg_N: 8192, LAST for the last one
+423   224D              Count_Of:
+424   224D 01 00 20                     ld      bc, $2000
+425   2250 3A F6 25                     ld      a, (Pg_N)
+426   2253 FE 10                        cp      16
+427   2255 C0                           ret     nz
+428   2256 01 C3 1A                     ld      bc, LAST
+429   2259 C9                           ret
+430   225A
+431   225A              ;  open the file HL with mode B
+432   225A              Open:
+433   225A E5                           push    hl
+434   225B DD E1                        pop     ix
+435   225D 48                           ld      c, b
+436   225E 3E 2A                        ld      a, '*'
+437   2260 11 0E 26                     ld      de, Hdr8
+438   2263 CF                           rst     $08
+439   2264 9A                           db      F_OPEN
+440   2265 D8                           ret     c
+441   2266 32 F1 25                     ld      (Handle), a
+442   2269 C9                           ret
+443   226A
+444   226A              ;  ______________________________________________________________________
+445   226A              ;
+446   226A              ;  .mdv eject / .mdv discard (A = 1)
+447   226A
+448   226A              Eject:
+449   226A 32 F7 25                     ld      (Discard), a
+450   226D CD 3E 21                     call    No_Channels
+451   2270 CD CC 20                     call    Get_Pages
+452   2273 CD 22 21                     call    CB
+453   2276 28 06                        jr      z, .cart
+454   2278 21 A1 25                     ld      hl, Err_Nocart
+455   227B C3 44 20                     jp      Fail
+456   227E 11 96 26     .cart:          ld      de, Path                ; the path, before paging
+457   2281 01 08 00                     ld      bc, CB_PATH
+458   2284 09                           add     hl, bc
+459   2285 01 00 01                     ld      bc, 256
+460   2288 ED B0                        ldir
+461   228A CD 22 21                     call    CB
+462   228D 01 04 00                     ld      bc, CB_DIRTY
+463   2290 09                           add     hl, bc
+464   2291 7E                           ld      a, (hl)
+465   2292 32 F8 25                     ld      (Dirty), a
+466   2295 A7                           and     a
+467   2296 28 54                        jr      z, .out
+468   2298 3A F7 25                     ld      a, (Discard)
+469   229B A7                           and     a
+470   229C 20 4E                        jr      nz, .out
+471   229E 21 96 26                     ld      hl, Path
+472   22A1 06 02                        ld      b, $02                  ; write, the file exists
+473   22A3 CD 5A 22                     call    Open
+474   22A6 21 AD 25                     ld      hl, Err_Cannot
+475   22A9 DA 44 20                     jp      c, Fail
+476   22AC AF                           xor     a
+477   22AD 32 F6 25     .page:          ld      (Pg_N), a
+478   22B0 3C                           inc     a
+479   22B1 CD 17 21                     call    Map_N
+480   22B4 CD 4D 22                     call    Count_Of
+481   22B7 3A F1 25                     ld      a, (Handle)
+482   22BA 2A F4 25                     ld      hl, (Win)
+483   22BD E5                           push    hl
+484   22BE DD E1                        pop     ix
+485   22C0 C5                           push    bc
+486   22C1 CF                           rst     $08
+487   22C2 9E                           db      F_WRITE
+488   22C3 C1                           pop     bc
+489   22C4 21 CB 25                     ld      hl, Err_Write
+490   22C7 DA 44 20                     jp      c, Fail
+491   22CA EB                           ex      de, hl
+492   22CB A7                           and     a
+493   22CC ED 42                        sbc     hl, bc
+494   22CE 21 CB 25                     ld      hl, Err_Write
+495   22D1 C2 44 20                     jp      nz, Fail
+496   22D4 3A F6 25                     ld      a, (Pg_N)
+497   22D7 3C                           inc     a
+498   22D8 FE 11                        cp      17
+499   22DA 38 D1                        jr      c, .page
+500   22DC 3A F1 25                     ld      a, (Handle)
+501   22DF CF                           rst     $08
+502   22E0 9B                           db      F_CLOSE
+503   22E1 21 CB 25                     ld      hl, Err_Write
+504   22E4 DA 44 20                     jp      c, Fail
+505   22E7 3E FF                        ld      a, $FF
+506   22E9 32 F1 25                     ld      (Handle), a
+507   22EC CD 22 21     .out:           call    CB                      ; taken out
+508   22EF AF                           xor     a
+509   22F0 77                           ld      (hl), a
+510   22F1 01 04 00                     ld      bc, CB_DIRTY
+511   22F4 09                           add     hl, bc
+512   22F5 77                           ld      (hl), a
+513   22F6 21 F1 23                     ld      hl, Txt_Ejected
+514   22F9 3A F8 25                     ld      a, (Dirty)
+515   22FC A7                           and     a
+516   22FD 28 0C                        jr      z, .say
+517   22FF 21 FA 23                     ld      hl, Txt_Saved
+518   2302 3A F7 25                     ld      a, (Discard)
+519   2305 A7                           and     a
+520   2306 28 03                        jr      z, .say
+521   2308 21 0D 24                     ld      hl, Txt_Discarded
+522   230B E5           .say:           push    hl
+523   230C CD 5D 20                     call    Restore
+524   230F E1                           pop     hl
+525   2310 CD C5 23                     call    Type_Z
+526   2313 21 96 26                     ld      hl, Path
+527   2316 CD C5 23                     call    Type_Z
+528   2319 CD C1 23                     call    Cr
+529   231C C3 54 20                     jp      Done
+530   231F
+531   231F              ;  ______________________________________________________________________
+532   231F              ;
+533   231F              ;  .mdv
+534   231F
+535   231F              Show:
+536   231F CD C8 20                     call    Drv_Status
+537   2322 ED 53 F9 25                  ld      (Chans), de
+538   2326 79                           ld      a, c
+539   2327 32 FB 25                     ld      (Err_N), a
+540   232A CD CC 20                     call    Get_Pages
+541   232D CD 22 21                     call    CB
+542   2330 28 0B                        jr      z, .cart
+543   2332 CD 5D 20                     call    Restore
+544   2335 21 24 24                     ld      hl, Txt_Nocart
+545   2338 CD C5 23                     call    Type_Z
+546   233B 18 2D                        jr      .chans
+547   233D E5           .cart:          push    hl
+548   233E 01 08 00                     ld      bc, CB_PATH
+549   2341 09                           add     hl, bc
+550   2342 11 96 26                     ld      de, Path
+551   2345 01 00 01                     ld      bc, 256
+552   2348 ED B0                        ldir
+553   234A E1                           pop     hl
+554   234B 01 04 00                     ld      bc, CB_DIRTY
+555   234E 09                           add     hl, bc
+556   234F 7E                           ld      a, (hl)
+557   2350 F5                           push    af
+558   2351 CD 5D 20                     call    Restore                 ; the page back: print
+559   2354 21 31 24                     ld      hl, Txt_Cart
+560   2357 CD C5 23                     call    Type_Z
+561   235A 21 96 26                     ld      hl, Path
+562   235D CD C5 23                     call    Type_Z
+563   2360 F1                           pop     af
+564   2361 A7                           and     a
+565   2362 28 06                        jr      z, .chans
+566   2364 21 3C 24                     ld      hl, Txt_Changed
+567   2367 CD C5 23                     call    Type_Z
+568   236A CD 5D 20     .chans:         call    Restore
+569   236D CD C1 23                     call    Cr
+570   2370 3A FA 25                     ld      a, (Chans + 1)
+571   2373 C6 30                        add     a, '0'
+572   2375 CD B9 23                     call    Emit
+573   2378 21 47 24                     ld      hl, Txt_Chans
+574   237B CD C5 23                     call    Type_Z
+575   237E 3A F9 25                     ld      a, (Chans)
+576   2381 C6 30                        add     a, '0'
+577   2383 CD B9 23                     call    Emit
+578   2386 21 58 24                     ld      hl, Txt_Writing
+579   2389 CD C5 23                     call    Type_Z
+580   238C 3A FB 25                     ld      a, (Err_N)
+581   238F A7                           and     a
+582   2390 28 24                        jr      z, .end
+583   2392 FE 0C                        cp      12
+584   2394 30 20                        jr      nc, .end
+585   2396 21 62 24                     ld      hl, Txt_Last
+586   2399 CD C5 23                     call    Type_Z
+587   239C 3A FB 25                     ld      a, (Err_N)
+588   239F 21 6F 24                     ld      hl, Txt_Errs            ; the A-th z-string
+589   23A2 47                           ld      b, a
+590   23A3 05           .skip:          dec     b
+591   23A4 28 0A                        jr      z, .type
+592   23A6 AF                           xor     a
+593   23A7 C5                           push    bc
+594   23A8 01 00 00                     ld      bc, 0
+595   23AB ED B1                        cpir
+596   23AD C1                           pop     bc
+597   23AE 18 F3                        jr      .skip
+598   23B0 CD C5 23     .type:          call    Type_Z
+599   23B3 CD C1 23                     call    Cr
+600   23B6 C3 54 20     .end:           jp      Done
+601   23B9
+602   23B9              ;  ______________________________________________________________________
+603   23B9              ;
+604   23B9              ;  output, on the current stream
+605   23B9
+606   23B9              Emit:
+607   23B9 E5                           push    hl
+608   23BA C5                           push    bc
+609   23BB D5                           push    de
+610   23BC D7                           rst     $10
+611   23BD D1                           pop     de
+612   23BE C1                           pop     bc
+613   23BF E1                           pop     hl
+614   23C0 C9                           ret
+615   23C1
+616   23C1              Cr:
+617   23C1 3E 0D                        ld      a, $0D
+618   23C3 18 F4                        jr      Emit
+619   23C5
+620   23C5              Type_Z:
+621   23C5 7E                           ld      a, (hl)
+622   23C6 A7                           and     a
+623   23C7 C8                           ret     z
+624   23C8 CD B9 23                     call    Emit
+625   23CB 23                           inc     hl
+626   23CC 18 F7                        jr      Type_Z
+627   23CE
+628   23CE              ;  ______________________________________________________________________
+629   23CE              ;
+630   23CE              ;  texts
+631   23CE
+632   23CE 69 6E 73 65  Txt_Insert:     db      "insert", 0
+632   23D2 72 74 00
+633   23D5 65 6A 65 63  Txt_Eject:      db      "eject", 0
+633   23D9 74 00
+634   23DB 64 69 73 63  Txt_Discard:    db      "discard", 0
+634   23DF 61 72 64 00
+635   23E3 4D 44 52 56  Txt_Magic:      db      "MDRV"
+636   23E7 49 6E 73 65  Txt_Inserted:   db      "Inserted ", 0
+636   23EB 72 74 65 64
+636   23EF 20 00
+637   23F1 45 6A 65 63  Txt_Ejected:    db      "Ejected ", 0
+637   23F5 74 65 64 20
+637   23F9 00
+638   23FA 53 61 76 65  Txt_Saved:      db      "Saved and ejected ", 0
+638   23FE 64 20 61 6E
+638   2402 64 20 65 6A
+638   2406 65 63 74 65
+638   240A 64 20 00
+639   240D 43 68 61 6E  Txt_Discarded:  db      "Changes lost, ejected ", 0
+639   2411 67 65 73 20
+639   2415 6C 6F 73 74
+639   2419 2C 20 65 6A
+639   241D 65 63 74 65
+639   2421 64 20 00
+640   2424 4E 6F 20 63  Txt_Nocart:     db      "No cartridge", 0
+640   2428 61 72 74 72
+640   242C 69 64 67 65
+640   2430 00
+641   2431 43 61 72 74  Txt_Cart:       db      "Cartridge ", 0
+641   2435 72 69 64 67
+641   2439 65 20 00
+642   243C 20 28 63 68  Txt_Changed:    db      " (changed)", 0
+642   2440 61 6E 67 65
+642   2444 64 29 00
+643   2447 20 63 68 61  Txt_Chans:      db      " channels open, ", 0
+643   244B 6E 6E 65 6C
+643   244F 73 20 6F 70
+643   2453 65 6E 2C 20
+643   2457 00
+644   2458 20 77 72 69  Txt_Writing:    db      " writing", $0D, 0
+644   245C 74 69 6E 67
+644   2460 0D 00
+645   2462 4C 61 73 74  Txt_Last:       db      "Last error: ", 0
+645   2466 20 65 72 72
+645   246A 6F 72 3A 20
+645   246E 00
+646   246F 4E 6F 20 63  Txt_Errs:       db      "No cartridge", 0
+646   2473 61 72 74 72
+646   2477 69 64 67 65
+646   247B 00
+647   247C 42 61 64 20                  db      "Bad file name", 0
+647   2480 66 69 6C 65
+647   2484 20 6E 61 6D
+647   2488 65 00
+648   248A 57 72 6F 6E                  db      "Wrong file type", 0
+648   248E 67 20 66 69
+648   2492 6C 65 20 74
+648   2496 79 70 65 00
+649   249A 57 72 69 74                  db      "Write protected", 0
+649   249E 65 20 70 72
+649   24A2 6F 74 65 63
+649   24A6 74 65 64 00
+650   24AA 4D 69 63 72                  db      "Microdrive full", 0
+650   24AE 6F 64 72 69
+650   24B2 76 65 20 66
+650   24B6 75 6C 6C 00
+651   24BA 46 69 6C 65                  db      "File in use", 0
+651   24BE 20 69 6E 20
+651   24C2 75 73 65 00
+652   24C6 46 69 6C 65                  db      "File damaged", 0
+652   24CA 20 64 61 6D
+652   24CE 61 67 65 64
+652   24D2 00
+653   24D3 54 6F 6F 20                  db      "Too many channels", 0
+653   24D7 6D 61 6E 79
+653   24DB 20 63 68 61
+653   24DF 6E 6E 65 6C
+653   24E3 73 00
+654   24E5 57 72 69 74                  db      "Writing to a 'read' file", 0
+654   24E9 69 6E 67 20
+654   24ED 74 6F 20 61
+654   24F1 20 27 72 65
+654   24F5 61 64 27 20
+654   24F9 66 69 6C 65
+654   24FD 00
+655   24FE 52 65 61 64                  db      "Reading a 'write' file", 0
+655   2502 69 6E 67 20
+655   2506 61 20 27 77
+655   250A 72 69 74 65
+655   250E 27 20 66 69
+655   2512 6C 65 00
+656   2515 4E 6F 20 73                  db      "No such channel", 0
+656   2519 75 63 68 20
+656   251D 63 68 61 6E
+656   2521 6E 65 6C 00
+657   2525
+658   2525 55 73 61 67  Err_Usage:      db      "Usage: .mdv [insert f|eject|discar", 'd' | $80
+658   2529 65 3A 20 2E
+658   252D 6D 64 76 20
+658   2531 5B 69 6E 73
+658   2535 65 72 74 20
+658   2539 66 7C 65 6A
+658   253D 65 63 74 7C
+658   2541 64 69 73 63
+658   2545 61 72 E4
+659   2548 6D 64 72 2E  Err_Driver:     db      "mdr.drv not installe", 'd' | $80
+659   254C 64 72 76 20
+659   2550 6E 6F 74 20
+659   2554 69 6E 73 74
+659   2558 61 6C 6C 65
+659   255C E4
+660   255D 6D 64 72 2E  Err_Call:       db      "mdr.drv erro", 'r' | $80
+660   2561 64 72 76 20
+660   2565 65 72 72 6F
+660   2569 F2
+661   256A 43 6C 6F 73  Err_Open:       db      "Close the channels firs", 't' | $80
+661   256E 65 20 74 68
+661   2572 65 20 63 68
+661   2576 61 6E 6E 65
+661   257A 6C 73 20 66
+661   257E 69 72 73 F4
+662   2582 43 68 61 6E  Err_Dirty:      db      "Changed: eject or discard firs", 't' | $80
+662   2586 67 65 64 3A
+662   258A 20 65 6A 65
+662   258E 63 74 20 6F
+662   2592 72 20 64 69
+662   2596 73 63 61 72
+662   259A 64 20 66 69
+662   259E 72 73 F4
+663   25A1 4E 6F 20 63  Err_Nocart:     db      "No cartridg", 'e' | $80
+663   25A5 61 72 74 72
+663   25A9 69 64 67 E5
+664   25AD 43 61 6E 6E  Err_Cannot:     db      "Cannot open the fil", 'e' | $80
+664   25B1 6F 74 20 6F
+664   25B5 70 65 6E 20
+664   25B9 74 68 65 20
+664   25BD 66 69 6C E5
+665   25C1 52 65 61 64  Err_Read:       db      "Read erro", 'r' | $80
+665   25C5 20 65 72 72
+665   25C9 6F F2
+666   25CB 57 72 69 74  Err_Write:      db      "Write erro", 'r' | $80
+666   25CF 65 20 65 72
+666   25D3 72 6F F2
+667   25D6 4E 6F 74 20  Err_Size:       db      "Not a .MDR image (size", ')' | $80
+667   25DA 61 20 2E 4D
+667   25DE 44 52 20 69
+667   25E2 6D 61 67 65
+667   25E6 20 28 73 69
+667   25EA 7A 65 A9
+668   25ED
+669   25ED              Code_End:
+670   25ED
+671   25ED              ;  ______________________________________________________________________
+672   25ED              ;
+673   25ED              ;  variables, not saved
+674   25ED
+675   25ED              Saved_SP        equ     Code_End
+676   25ED              Saved_IX        equ     Saved_SP + 2
+677   25ED              Handle          equ     Saved_IX + 2
+678   25ED              Slot_Reg        equ     Handle + 1      ; $55 or $56, 0 when not mapped
+679   25ED              Saved_Page      equ     Slot_Reg + 1
+680   25ED              Win             equ     Saved_Page + 1  ; $A000 or $C000
+681   25ED              Pg_N            equ     Win + 2
+682   25ED              Discard         equ     Pg_N + 1
+683   25ED              Dirty           equ     Discard + 1
+684   25ED              Chans           equ     Dirty + 1       ; E writing, D open
+685   25ED              Err_N           equ     Chans + 2
+686   25ED              Pages           equ     Err_N + 1       ; 18
+687   25ED              Hdr8            equ     Pages + 18
+688   25ED              Word            equ     Hdr8 + 8        ; 64
+689   25ED              Fname           equ     Word + 64       ; 64
+690   25ED              Path            equ     Fname + 64      ; 256 + room for the name
+691   25ED              Area_End        equ     Path + 256 + 64
+692   25ED
+693   25ED                              DISPLAY ".mdv: code ", /D, Code_End - Start, " bytes"
+694   25ED                              ASSERT  Area_End <= $4000
+695   25ED
+696   25ED                              SAVEBIN "output/mdv", Start, Code_End - Start
+697   25ED
+# file closed: mdv.asm
