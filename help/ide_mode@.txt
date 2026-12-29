@@ -1,0 +1,13 @@
+    IDE_MODE@  -- n1 n2 n3 n4
+
+Asks NextZXOS for the current display mode. The results are the
+registers HL DE BC A of the call IDE_MODE ($01D5):
+  n4  mode: 0 Layer 0, 1 Layer 1,0, 5 Layer 1,1, 9 Layer 1,2,
+      13 Layer 1,3, 2 Layer 2
+  n3  high byte character width in pixels, low byte flags
+  n2  high byte paper, low byte ink or attributes
+  n1  high byte printable lines, low byte columns
+
+See IDE_MODE!.
+
+Available after NEEDS IDE_MODE@

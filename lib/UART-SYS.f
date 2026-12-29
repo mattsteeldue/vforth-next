@@ -23,13 +23,15 @@ $153B CONSTANT UART-CT-PORT \ Control UART
 $163B CONSTANT UART-FW-PORT \ Flow-setup UART
 
 \ Uart burst-read timeout and chunk-length
-\ The inner part of burst-read routine takes 112 T-States, 
-\ this means that 1 millisecond timemout corresponds to 250.
-\ Default as follow
-\ - Timeout for the first byte 200 ms == 50000.
-\ - Timeout for the subsequent bytes 40 ms == 10000.
-\ This means we expect RPi0 to reply within 200 ms to any command we issue
-\ and any subsequent delay greater than 40 ms ends output collection.
+\ The waiting loop of UART-RX-BURST takes 566 T-states, 20.2 us at 28 MHz:
+\ about 50 units per ms. (Until 2026-12-28 this said 112 T, 250 per ms: the
+\ loop before the djnz delay and the border colours were added to it.)
+\ Defaults as follows
+\ - Timeout for the first byte       50000, about 1 s.
+\ - Timeout for the subsequent bytes 12500, about 250 ms.
+\ This means we expect RPi0 to reply within 1 s to any command we issue
+\ and any subsequent delay greater than 250 ms ends output collection.
+\ The successful runs on the real Next were made with these values.
 \
 VARIABLE UART-1ST-TIMEOUT    50000 UART-1ST-TIMEOUT !
 VARIABLE UART-2ND-TIMEOUT    12500 UART-2ND-TIMEOUT !

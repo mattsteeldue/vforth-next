@@ -5,7 +5,8 @@
 \ This tool starts a bi-directional communication stream with the 
 \ Raspberry Pi-Zero accelerator.
 \
-\ [BREAK] quits to Basic with L BREAK into program.
+\ [BREAK] quits to Basic. MAIN waits for the key to be released, or Basic
+\ would see it too and stop with L BREAK into program.
 \ [TRUE VIDEO] produces EOT or ^D  (0x04) that normally produces a 
 \ 'normal exit' from whatever you where in.
 \ [DELETE] produces BS or ^H (0x08) and it is the normal back-space key.
@@ -19,7 +20,9 @@
 \ Any key pressed is immediately transmitted, any byte read from PI0 is 
 \ immediately sent to screen, which is notoriously slow.
 \ [ENTER] key has a peculiar behavior and, once 0x0D is transmitted to PI0, 
-\ up to 8000 bytes are "fast read" from UART and - only then - slowly sent 
+\ up to 3072 bytes (CHUNK-TO-READ: the buffer at $3000 must stay below $4000,
+\ the end of the 8K of a dot-command) are "fast read" from UART and - only 
+\ then - slowly sent 
 \ to screen. This allows collecting long output from PI0, but only after you 
 \ hit [ENTER].
 
@@ -163,7 +166,7 @@ CODE PI0-SELECT ( -- )
 .( TERM0-INIT ** )
 CODE TERM0-INIT   ( -- )
         \ set zero to LASTK system variable (5C08)
-        ldx     hl|     LASTK NN,
+        ldx     hl|     UART-LASTK NN,
         ldn  (hl)'|   0  N,
         \ unshift caps-lock
         ldx     hl|     $5C6A NN,
@@ -227,7 +230,7 @@ CODE SHOW-CURSOR ( -- )
 .( GET-KEYB ** )
 \ this relies on standard interrupt keyboard service
 CODE GET-KEYB ( -- c )
-        ldx     hl|     LASTK NN,
+        ldx     hl|     UART-LASTK NN,
         ldn     d'|  0  N,
         ld      e'|  (hl)|
         ld      a'|     e|
@@ -450,18 +453,20 @@ CODE CHUNK-EMIT ( a n -- )
             lda()   ESCAPE  AA,
             ora      a|
             jrf     z'|     HOLDPLACE
-                \ during escape sequence...
-                ldn     a'|   char m  N,
-                cpa   (hl)|
-                jrf    nz'|     HOLDPLACE
-                    xora     a|
-                    ld()a   ESCAPE  AA,
-                HERE DISP,
-                ldn     a'|   char K  N,
-                cpa   (hl)|
-                jrf    nz'|     HOLDPLACE
-                    xora     a|
-                    ld()a   ESCAPE  AA,
+                \ During an escape sequence nothing is printed. Any
+                \ character from @ up ends it, but for the [ that opens
+                \ it: ESC [ 6 n, ESC [ J, ESC [ 1 ; 3 2 m ...
+                \ Until 2026-12-25 only m and K did: the shell of
+                \ Alpine Next sends another one after its prompt, and
+                \ the echo of the keys was thrown away (real Next).
+                ld      a'|   (hl)|
+                cpn     char [  N,
+                jrf     z'|     HOLDPLACE
+                    cpn     $40  N,             \ parameters: 0-9 ; ?
+                    jrf    cy'|     HOLDPLACE
+                        xora     a|
+                        ld()a   ESCAPE  AA,
+                    HERE DISP,
                 HERE DISP,
             jr   HOLDPLACE  SWAP HERE DISP, \ ELSE,
                 ld      a'|   (hl)|

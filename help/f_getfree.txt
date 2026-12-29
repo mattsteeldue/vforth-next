@@ -1,0 +1,11 @@
+    F_GETFREE  c -- d f
+
+Free space of a drive, as the double number d of 512-byte sectors.
+c is the drive: CHAR * for the default one, CHAR $ for the system
+one. f is 0 on success.
+
+    CHAR * F_GETFREE . D.
+
+See .FREE-SIZE, which prints it in K, M or G.
+
+Available after NEEDS F_GETFREE

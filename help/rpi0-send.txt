@@ -1,0 +1,9 @@
+    RPI0-SEND  a1 n1 a2 n2 -- n3
+
+Sends the command a2 n2 to the Raspberry Pi Zero, waits for its echo
+and collects the answer at a1, up to n1 bytes. Leaves the length n3
+of the answer, without the final prompt.
+
+See ASK, RPI0.
+
+Available after NEEDS RPI0-SEND

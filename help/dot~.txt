@@ -1,0 +1,16 @@
+    DOT"  --
+
+Runs the text up to the next " as a NextZXOS dot-command, written
+WITHOUT its dot, and stays in vForth. At the prompt or inside a
+definition. Examples:
+    DOT" install /nextzxos/mdr.drv"
+    DOT" mdv insert /GAMES.MDR"
+    : TODAY  DOT" date" ;
+If it fails, DOT" stops with an error message:
+    No such command? Dot-command error.     the dot-command's own words
+    20? NextBASIC report.                   the number of the report
+    No dot-commands in .vforth.             only from the other vForth
+To go on after an error use DOT-EXEC, which returns a code.
+
+See DOT-EXEC, DOT-ERROR, BASIC".
+Available after NEEDS DOT-EXEC

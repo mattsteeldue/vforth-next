@@ -1,0 +1,17 @@
+    LED  --
+
+Large file EDitor: edits a text file kept in the free RAM, in lines
+of up to 85 characters (longer ones are cut).
+  LED name       load the file and edit it
+  LED            go back to the text already in RAM
+  LED-SAVE       write the text to its file
+  LED-FILE name  change the file name used by LED-SAVE
+Needs 85 columns of 6 pixels, that is LAYER12.
+[Shift] + 5 6 7 8 move the cursor, [Break] inserts a space.
+[Edit] and then:
+  W write     Q quit      N next page   B previous page
+  H hold line in PAD      R replace line from PAD
+  I insert line from PAD  D delete line, keeping it in PAD
+  S insert an empty line  P put a byte, two hex digits
+
+Available after NEEDS LED

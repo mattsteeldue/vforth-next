@@ -1,0 +1,11 @@
+    HTTP-READ  a n -- n2
+
+Copies to address a, which must be below $E000, the next n bytes of the
+body received by HTTP-GET. n is less than 32768. n2 is how many they were:
+fewer than n at the end of the body, 0 when there is no more. A SCREEN$
+goes straight to the screen with
+    $4000 6912 HTTP-READ DROP
+HTTP-REWIND starts again from the beginning of the body.
+
+See HTTP-GET, HTTP-LENGTH.
+Available after NEEDS HTTP

@@ -89,8 +89,11 @@ CODE P3DOS0 ( n1 n2 n3 n4 id -- n5 n6 n7 n8 f )
     $C5 C,                      \ push bc            ; IP
     $D5 C,                      \ push de            ; RP
     $DD C, $E5 C,               \ push ix
-    (STREAM-MMU7,)              \ A = heap page
-    $FB C,                      \ ei
+\ Interrupts stay off from here until SP is BASIC's: below, SP climbs
+\ over the three registers just saved, and an interrupt taken there
+\ would push its return address on them. An ei stood here until
+\ 2026-12-26 (found by reading the code, never seen to fail).
+    (STREAM-MMU7,)              \ di, A = heap page
     $08 C,                      \ ex af, af'         ; kept in A'
     $ED C, $73 C, $2C +ORIGIN , \ ld (SP_Saved), sp
     $21 C, 6 ,                  \ ld hl, 6

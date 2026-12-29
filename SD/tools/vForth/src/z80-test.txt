@@ -118,6 +118,7 @@
   ed24     MIRROR A
   ed30     MUL                          
   ed44     NEG                       
+  edc72c   NEXTREG A, r
   ed922c   NEXTREG r, A
   ed912c03 NEXTREG r, n
   00       NOP                       

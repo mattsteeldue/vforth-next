@@ -182,6 +182,7 @@ are those the Next adds to the Z80. The assembler knows all of them:
 | `outinb` | `ED 90` | `outinb` |
 | `nextreg r,N` | `ED 91` | `nextreg r P, n N,` |
 | `nextreg r,a` | `ED 92` | `nextrega r P,` |
+| `nextreg a,r` (core 3.03.03 or later) | `ED C7` | `nextrega< r P,` |
 | `pixeldn`, `pixelad`, `setae` | `ED 93` ... `ED 95` | `pixeldn` `pixelad` `setae` |
 | `jp (c)` | `ED 98` | `jp(c)` |
 | `ldix`, `ldws`, `lddx` | `ED A4`, `ED A5`, `ED AC` | `ldix` `ldws` `lddx` |
@@ -190,9 +191,18 @@ are those the Next adds to the Z80. The assembler knows all of them:
 `push NN` is the one instruction of the Z80 family that stores its
 operand high byte first; `LH,` compiles it that way, so `nn` is written
 as a plain number. The register of `nextreg` is compiled by `P,`, as the
-port of `out (n),a` is. Three of them at work: `swapnib` swaps the
-halves of a byte, `mirrora` reverses its bits, `addhl,a` adds a byte to
-a cell.
+port of `out (n),a` is.
+
+`nextrega<` reads a register into `a`, but
+only on a Next with core 3.03.03 or later: older cores, CSpect and MAME do
+not know it, and the program goes wrong. There the register is read
+through two ports, with `bc` loaded first: `ld bc,$243B`, `ld a,r`,
+`out (c),a` to select it, `inc b`, `in a,(c)` to read it, with the
+interrupts off and vForth's own `bc` saved. `REG@` is the vForth word that
+hides all this and works everywhere: `7 REG@ .` prints register 7.
+
+Three of the Z80N instructions at work: `swapnib` swaps the halves of a
+byte, `mirrora` reverses its bits, `addhl,a` adds a byte to a cell.
 
 ```forth
 NEEDS ASSEMBLER

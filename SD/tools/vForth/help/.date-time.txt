@@ -1,0 +1,9 @@
+    .DATE-TIME  -- x
+
+Prints date and time of the real time clock, with no space between
+them, and leaves the extra value x of IDE_RTC. For normal use .NOW is
+better: it adds the space and leaves nothing.
+
+See IDE_RTC, .FAT-DATE, .FAT-TIME.
+
+Available after NEEDS .DATE-TIME

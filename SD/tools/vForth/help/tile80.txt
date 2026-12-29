@@ -1,0 +1,11 @@
+    TILE80  --
+
+Text screen of 80 columns and 32 rows, one colour, on the tilemap of
+Layer 3: EMIT, EMITC and CLS are redirected to it, so all the output
+goes there. NO-TILE goes back to the normal screen.
+It reads the characters from lib/TILE80-charset.bin and writes them,
+and the text, over the ULA screen memory from $4000.
+
+See LAYER3. Tutorial 058.
+
+Available after NEEDS TILE80

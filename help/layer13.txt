@@ -1,0 +1,9 @@
+    LAYER13  --
+
+Selects Layer 1,3, the Timex HiColour display: 256x192 pixels, 32x192
+cells of two colours each. Characters are made narrow and the
+automatic pause of the scroll is switched off.
+
+See LAYER10, LAYER11, LAYER12, LAYER13-GRAPHICS.
+
+Available after NEEDS LAYER13 or LAYERS

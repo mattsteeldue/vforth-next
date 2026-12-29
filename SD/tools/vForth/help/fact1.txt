@@ -1,0 +1,7 @@
+    FACT1  n -- d
+
+Factorial of n, as a double number, written with RECURSE as an
+example. The recursion works on single cells: use n from 0 to 9,
+and FACT up to 12.
+
+Available after NEEDS FACT1

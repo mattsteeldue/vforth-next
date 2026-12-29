@@ -1,0 +1,12 @@
+    USE  --
+
+Used in the form  USE filename
+Makes filename the blocks file: opens it, closes the current one
+and stores the new handle in BLK-FH. Do FLUSH and EMPTY-BUFFERS
+first, or the buffers still hold blocks of the old file.
+#SEC is not changed, and OPEN< opens the file read only: use it to
+read Screens, not to change them.
+
+See BLK-FH, OPEN<, BLK-INIT.
+
+Available after NEEDS USE

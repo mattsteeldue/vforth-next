@@ -1,7 +1,7 @@
 \
 \ assembler.f
 \
-\ v-Forth 1.8 - NextZXOS version - build 2026-10-04            
+\ v-Forth 1.8 - NextZXOS version - build 2026-12-24            
 \ MIT License (c) 1990-2026 Matteo Vitturi     
 \
  
@@ -89,7 +89,7 @@ EXIT
 \ 
 \ Z80N extensions are all ED-prefixed, so I followed the same path
 \ introducing some new COMMAER to enforce a better syntax check.
-\    REG,       used by NEXTREG and NEXTREGA 
+\    P,         also used by NEXTREG, NEXTREGA and NEXTREGA<
 \    LH,        used by PUSHN that strangely needs hi-lo bytes swapped
 
 \ NEEDS RENAME        \ this is just a patch to be removed in the future

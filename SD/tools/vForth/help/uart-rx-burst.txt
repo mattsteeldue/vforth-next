@@ -1,0 +1,8 @@
+    UART-RX-BURST  a n1 -- n2
+
+Reads up to n1 bytes from the selected UART into the memory at a, in
+machine code to keep up with 115200 baud. Leaves the number n2 of
+bytes received. It ends after n1 bytes, on [BREAK], or on silence:
+see the timeouts in HELP UART-SYS.
+
+Available after NEEDS UART-RX-BURST (or NEEDS UART)

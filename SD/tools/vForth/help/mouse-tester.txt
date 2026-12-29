@@ -1,0 +1,8 @@
+    MOUSE-TESTER  --
+
+Shows the raw data, the movement, the position and the last event of
+the mouse, until [BREAK]. The cursor keys move the pointer too.
+
+See MOUSE.
+
+Available after NEEDS MOUSE-TESTER

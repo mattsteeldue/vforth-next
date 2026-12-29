@@ -1,0 +1,9 @@
+    SHOW-PROGRESS  n --
+
+Shows a one-character animation that depends on n, usually the index
+of a loop, without moving the cursor. It always appears on the
+screen; the output then goes back to the stream in DEVICE.
+
+    : TEST 1000 0 DO I SHOW-PROGRESS LOOP ;
+
+Available after NEEDS SHOW-PROGRESS

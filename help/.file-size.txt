@@ -1,0 +1,6 @@
+    .FILE-SIZE  d --
+
+Prints the file size d right-aligned in 7 columns: in bytes below
+1048576, in K from there on. Used by DIR.
+
+Available after NEEDS .FILE-SIZE

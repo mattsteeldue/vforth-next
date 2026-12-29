@@ -1,0 +1,12 @@
+    TCP-RECV  a n ms -- n2
+
+Receives at address a the next bytes from the connection, n at most (up
+to 32767). n2 is
+  > 0   how many bytes were received, often less than n
+  0     the connection is over and all has been read
+  -1    nothing came for ms milliseconds, or BREAK
+Call it until it gives 0. To receive in an 8K-page, map it with MMU7!
+before the call.
+
+See TCP-OPEN, TCP-SEND, TCP-CLOSE.
+Available after NEEDS TCP

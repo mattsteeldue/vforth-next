@@ -1,0 +1,7 @@
+    HEAP-DOS  n --
+
+Asks NextZXOS for the eight 8K pages of the Heap, 32 to 39, with n =
+2, or gives them back with n = 3. Error 44 if the call fails.
+Called by HEAP-INIT and HEAP-DONE.
+
+Available after NEEDS HEAP-DOS

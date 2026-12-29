@@ -1,0 +1,12 @@
+    HTTP-POST  body-a body-n host-a host-n path-a path-n port -- status
+
+Sends the body-n bytes at body-a (less than 32768) to a web server, and
+keeps the answer as HTTP-GET does: same status, same words to read it.
+The server is told that the data are those of a web form, for instance
+    name=Ann&score=120
+unless HTTP-TYPE says otherwise. In a form, blanks and marks inside the
+values must be written as %20 and the like: HTTP-POST does not do it.
+Give ESP-INIT once before, HTTP-FREE at the end. Only http, not https.
+
+See HTTP-GET, HTTP-TYPE, HTTP-READ, HTTP-SAVE.
+Available after NEEDS HTTP

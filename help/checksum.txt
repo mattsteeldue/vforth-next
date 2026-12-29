@@ -1,0 +1,6 @@
+    CHECKSUM  a u -- n
+
+Adds the bytes from a to a+u inclusive, that is u+1 bytes. n is the
+sum modulo 256.
+
+Available after NEEDS CHECKSUM

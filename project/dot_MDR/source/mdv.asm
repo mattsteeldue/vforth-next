@@ -257,7 +257,14 @@ Drv_Status:
 ;  taken unless the stack (64 bytes of room under SP) falls in it,
 ;  then MMU6 ($C000-$DFFF).
 Get_Pages:
-                ld      e, 0
+                ; DE, not E: Get_Page of the driver wants D = 0, and
+                ; Show comes here with D = the channels open, left by
+                ; Drv_Status.  With "ld e, 0" .mdv alone answered
+                ; "mdr.drv error" whenever a channel was open (found
+                ; headless, emu/test_mdr_drv.py, 2026-12-19; insert,
+                ; eject and discard never saw it: they get here only
+                ; with no channel open)
+                ld      de, 0
 .loop:          push    de
                 ld      b, 1
                 call    Drv                     ; E = the page id

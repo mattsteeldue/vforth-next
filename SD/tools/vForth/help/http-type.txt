@@ -1,0 +1,9 @@
+    HTTP-TYPE  a n --
+
+Sets the Content-Type that HTTP-POST gives to what it sends, for instance
+the text  application/json . 63 characters at most. It stays so until it is
+changed; at the start it is application/x-www-form-urlencoded, the data of
+a web form.
+
+See HTTP-POST. To read the type of an answer, see HTTP-FIELD.
+Available after NEEDS HTTP

@@ -25,7 +25,7 @@ NEEDS L0-XOR
 
 \ --- the translation
 
-\ 16-graphics.md:404
+\ 16-graphics.md:424
 \ no-test in the guide: it waits for keys, never ends or
 \ needs hardware the emulator lacks
 : RIM  ( -- )

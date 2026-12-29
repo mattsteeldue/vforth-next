@@ -1,0 +1,9 @@
+    F_FSTAT  a fh -- f
+
+Reads the details of the open file fh into the 11 bytes at a.
+Leaves 0 on success. The buffer has the layout shown in HELP F_STAT:
+attributes at +2, time at +3, date at +5, size at +7.
+
+See F_STAT, F_OPEN.
+
+Available after NEEDS F_FSTAT

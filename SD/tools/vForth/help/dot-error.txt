@@ -1,0 +1,9 @@
+    DOT-ERROR  -- a n
+
+The message of the last dot-command run by DOT-EXEC or DOT", at most
+32 characters; empty (n = 0) if it went well or stopped with a report
+of BASIC. Example:
+    S" mdv eject" DOT-EXEC IF DOT-ERROR TYPE THEN
+
+See DOT-EXEC, DOT".
+Available after NEEDS DOT-EXEC

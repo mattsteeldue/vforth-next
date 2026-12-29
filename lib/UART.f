@@ -298,8 +298,12 @@ VARIABLE UART-CRLF          0 UART-CRLF !
 : C-EMIT ( c -- )
     UART-ESCAPE-STATUS @ 
     IF  \ within escape sequence
-        DUP [CHAR] m = IF 0 UART-ESCAPE-STATUS ! THEN
-            [CHAR] K = IF 0 UART-ESCAPE-STATUS ! THEN
+        \ any character from @ up ends it, but for the [ that opens it:
+        \ ESC [ 6 n, ESC [ J, ESC [ 1 ; 3 2 m ... Until 2026-12-25 only m
+        \ and K did: the shell of Alpine Next sends another one after its
+        \ prompt, and the echo of the keys was thrown away (real Next)
+        DUP $3F >  SWAP [CHAR] [ - 0= 0=  AND
+        IF 0 UART-ESCAPE-STATUS ! THEN
     ELSE  
 \       0 UART-ESCAPE-STATUS !
         DUP $0A - 
@@ -425,7 +429,10 @@ VARIABLE UART-META          1 UART-META !
             DUP $0D =
             IF
                 DROP UART-SEND-EOL 1 MMU7!
-                UART-BUFF UART-CHUNK-LEN  UART-RX-BURST 
+                \ @ matters: without it (until 2026-12-26) the limit was the
+                \ address of the variable, well over 8192, and a longer burst
+                \ would run past $FFFF into $0000 and on (found by reading)
+                UART-BUFF UART-CHUNK-LEN @ UART-RX-BURST 
                 UART-BUFF SWAP CHUNK-EMIT 
             ELSE
                 UART-TX-BYTE 

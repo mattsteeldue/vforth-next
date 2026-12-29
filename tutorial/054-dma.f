@@ -41,6 +41,8 @@ NEEDS .BORDER
 NEEDS .PAPER
 NEEDS LAYER0
 NEEDS LAYER12
+NEEDS DUMP              \ to check the results of sections 1 and 2
+NEEDS SPEED!            \ for the speed comparison of section 3
 
 \ =========================================================================
 \ 1. Basic copy: DMA-COPY transfers a block of memory
@@ -134,34 +136,43 @@ $80   CONSTANT FILL-LEN
 \   32 STRIPES           thin bands
 \   256 STRIPES          wide bands
 \
-\ What 32 STRIPES looks like on a real Next at 28 MHz (2026-10-02, frame
-\ captured from the HDMI output: tutorial/054-stripes.png):
-\ - the whole border, top, bottom and sides, fills with horizontal bands
-\   in the Spectrum colour order: black, blue, red, magenta, green, cyan,
-\   yellow, white. A 32-byte band covers about one or two scanlines, so at
-\   this clock the transfer to port $FE moves only some 16-32 bytes per
-\   scanline - much slower than memory to memory. That is ~56-112 clocks
-\   per byte at 28 MHz, but ~7-14 at 3.5 MHz, as if the DMA ran at
-\   3.5 MHz, although the dev guide (sec.3.3.11) says it runs at the CPU
-\   speed. Open question: check 7 REG@ (bits 5-4 = actual speed) and
-\   compare 32 STRIPES after 0 SPEED! and after 3 SPEED!;
+\ What STRIPES looks like on a real Next (2026-12-23, KS3 board, core
+\ 3.03.003, frames captured from the HDMI output and measured; a scanline
+\ is 228 T-states at 3.5 MHz, eight times as many clocks at 28 MHz):
+\
+\   command                   2048 bytes take   clocks per byte
+\   0 SPEED!   32 STRIPES     ~55 scanlines     ~6    (7 REG@ not noted)
+\   3 SPEED!  256 STRIPES     ~8.3 scanlines    ~7.4  (7 REG@ gives 51)
+\
+\ - the DMA follows the CPU clock, as the dev guide says (sec.3.3.11):
+\   at 28 MHz it is about 6.6 times faster than at 3.5. Not 8, because a
+\   byte costs a little more than one clock more there; the reason (a
+\   wait state on memory reads?) is not verified;
+\ - 0 SPEED!, 32 STRIPES: horizontal bands, a little less than one
+\   scanline each, in the Spectrum colour order: black, blue, red,
+\   magenta, green, cyan, yellow, white, eight times per transfer
+\   (tutorial/054-stripes-32-3mhz.png);
+\ - 3 SPEED!, 32 STRIPES: 32 bytes last about 1/8 of a scanline, so the
+\   colours change ALONG the line, in short segments
+\   (tutorial/054-stripes-32-28mhz.png). For horizontal bands at this
+\   speed use 256 STRIPES (tutorial/054-stripes.png, 2026-10-02, on a
+\   KS2 board: same picture, bands some 15% taller, cause not looked
+\   into - board, core or video mode);
 \ - the band edges step sideways from one cycle to the next: the transfer
 \   is not synchronised with the frame, so each band starts wherever the
 \   beam happens to be, part-way along a scanline;
-\ - the white band (colour 7) is much longer than the others, about ten
-\   scanlines instead of one or two. The likely cause is the gap between
-\   two DMA-OUT calls: while the CPU checks ?TERMINAL and programs the
-\   next transfer, port $FE keeps the last byte sent, a 7, and the border
-\   stays white. Not yet confirmed - a full 2K transfer holds eight
-\   colour cycles, so the long white band should appear once every eight
-\   cycles, not after each one. To test it, make the last byte black and
-\   repeat without refilling the buffer: if the long band turns black, it
-\   is the CPU gap.
+\ - a long white band ends each transfer: port $FE keeps the last byte
+\   sent, a 7, while the CPU checks ?TERMINAL and programs the next
+\   DMA-OUT. It comes once per transfer and shrinks at 28 MHz, as work
+\   done by the CPU must. To see it change colour, make the last byte
+\   black and repeat without refilling the buffer (not tried yet):
 \     32 FILL-STRIPES  0 STRIPE-BUF $7FF + C!
 \     LAYER0 BEGIN STRIPE-BUF $FE STRIPE-LEN DMA-OUT ?TERMINAL UNTIL
 \
-\ The DMA runs at the CPU clock: the same run after 0 SPEED! (3.5 MHz)
-\ should give wider bands - not yet tried.
+\ Until 2026-12-23 this note called 054-stripes.png a 32 STRIPES, and so
+\ found a DMA eight times too slow, "as if at 3.5 MHz": with 32 the eight
+\ colours come round eight times per transfer, in that picture only once.
+\
 \ Bit 4 of port $FE drives the speaker and is left at 0 here: OR $10 into
 \ the colour in FILL-STRIPES to hear the transfer as well.
 
@@ -260,7 +271,11 @@ CR
 \      dictionary and allow 054 TUTORIAL to reload successfully.
 \
 \ Status (2026-10-04): tested by the author on real hardware. NEEDS DMA and
-\          DEMO run without crashing, and 32 STRIPES draws the border
-\          bands at 28 MHz (item 4, see section 3): the evidence that the
-\          DMA works is tutorial/054-stripes.png, captured from the Next's
-\          video output through OBS.
+\          DEMO run without crashing, and STRIPES draws the border bands
+\          (item 4, see section 3): the evidence that the DMA works is
+\          tutorial/054-stripes.png, captured from the Next's video
+\          output through OBS.
+\        (2026-12-23): transfer speed settled on real hardware, the DMA
+\          follows the CPU clock (section 3). Items 2 and 3 confirmed:
+\          TEST-DEST 32 DUMP all $55, FILL-DEST 32 DUMP all $AA.
+\          Item 5 is open.

@@ -1,0 +1,8 @@
+    BCOPY  n1 n2 --
+
+Copies Screen n1 over Screen n2, whose content is lost, and makes
+n2 the current Screen. FLUSH writes the change to the file.
+
+See LOAD2SCR, LIST, FLUSH.
+
+Available after NEEDS BCOPY

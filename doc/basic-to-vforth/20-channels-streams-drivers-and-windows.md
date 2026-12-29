@@ -327,8 +327,10 @@ and the same word serves both. With no printer, `3 SELECT` stops as
 above. Any stream BASIC has opened works the same way. In BASIC,
 before `RUN` starts vForth (or after `BYE`, and `RUN` again), give the
 direct command `OPEN #13,"o>words.txt"`; then, in vForth,
-`13 SELECT WORDS VIDEO`; and back in BASIC `CLOSE #13`. The list of
-words is in `words.txt`. The wrapper program `Forth18.bas` already
+`13 SELECT WORDS CR VIDEO`; and back in BASIC `CLOSE #13`. The list of
+words is in `words.txt`. The `CR` ends the last line: `WORDS` leaves
+it open, and BASIC's `INPUT #` with `LINE` reads only lines that end
+with 13. The wrapper program `Forth18.bas` already
 holds the `OPEN #` and the `CLOSE #` in two comments, around the call
 to vForth: remove the `;` that starts each of the two lines and every
 `RUN` opens the stream, a `BYE` closes it. Since `"o>"` overwrites the

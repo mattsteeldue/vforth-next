@@ -7,9 +7,10 @@ OPEN #4;"m";1;"name" did on a 48K Spectrum with an Interface 1; then
 PRINT #, INPUT # and CLOSE # work as they did there.
 
     nextzxos/mdr.drv   the driver, 2533 bytes (2026-12-05)
-    dot/mdv            the dot-command, 1517 bytes (2026-12-05)
+    dot/mdv            the dot-command, 1518 bytes (2026-12-19)
     cartridges/M1.MDR  a cartridge to try it on
     demo.bas           a demo program (demo.txt: its listing)
+    phonebook.bas      a phone book in update mode (phonebook.txt)
     mdr-drv.gde        this guide for NextGuide: copy it to C:/docs/guides,
                        then .guide mdr-drv
     src/               the sources
@@ -46,6 +47,8 @@ and to read it back:
     20 INPUT #4; LINE a$: PRINT a$: GO TO 20
 
 which ends with "End of file", as on the Interface 1.
+INKEY$ #4 reads one character at a time, and NEXT #4 one byte: past
+the end they too stop with "End of file", not with an empty string.
 
 Use INPUT #n; LINE a$, not INPUT #n;a$: without LINE NextBASIC, as
 the 48K ROM did, reads the line as a string expression, and plain
@@ -93,6 +96,11 @@ position, and
 PRINT # overwrites in place, and at the end of the file makes it
 longer; a file is never shortened. RETURN # and DIM # work on files
 opened for reading too, GO TO # as well.
+
+If a sector of the file is lost, reading stops there with "End of
+file", while DIM # still counts all that is left. So, at the end of a
+file, RETURN # less than DIM # means that a part is missing. (If it is
+the last sector that is lost, the two are equal: that does not show.)
 
 A file open for update cannot be opened again, either for reading or
 for update ("File in use"), and a file open for reading cannot be
@@ -143,6 +151,32 @@ It reads both files, writes a new one and reads it back, shows the
 .mdv status, and ends with .mdv discard: the cartridge on the SD card
 is left as it was. Change the last line to .mdv eject to keep the
 new file. The .mdr dot-command lists the cartridge's catalogue.
+
+
+The phone book
+--------------
+
+phonebook.bas keeps a phone book in one file of the cartridge,
+opened for update: it inserts, updates, deletes, selects and lists
+records, each read and rewritten in place, which the Interface 1
+could not do.
+
+    .install /nextzxos/mdr.drv
+    .mdv insert M1.MDR
+    LOAD "phonebook.bas": RUN
+
+The file "phonebook" is created empty the first time. After Q,
+.mdv eject keeps the records on the SD card, .mdv discard drops
+them. The program works in LAYER 1,2 with characters 6 pixels wide,
+85 columns, so that a record fits on one line.
+
+How: the file is a row of records of 80 bytes, 79 characters and
+the CR that PRINT # puts after them. Record i starts at byte
+(i-1)*80, so GO TO #5,(i-1)*80 gets there at once, INPUT #5; LINE
+reads it and PRINT #5 overwrites it. A file is never shortened, so
+delete marks the first character with "*" and insert reuses the
+first deleted record. The listing explains the rest, in the notes
+from line 9100 (phonebook.txt is the same program as text).
 
 
 Errors

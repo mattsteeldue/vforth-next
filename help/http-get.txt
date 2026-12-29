@@ -1,0 +1,16 @@
+    HTTP-GET  host-a host-n path-a path-n port -- status
+
+Asks a web server for a page or a file and keeps the whole answer in 8K-
+pages of memory given by NextZXOS. status is that of the server, such as
+200 (found) or 404 (not found), or
+  1 2 3   no connection, see TCP-OPEN
+  4       the answer is not HTTP
+  5       host and path are too long
+  6       no memory
+Then HTTP-END @ is 0 if the answer is whole, -1 if it stopped half way or
+is not as long as its Content-Length says, 1 if it is longer than
+HTTP-MAX @ pages (8, up to 32).
+Give ESP-INIT once before, HTTP-FREE at the end. Only http, not https.
+
+See HTTP-READ, HTTP-SAVE, HTTP-FIELD, HTTP-LENGTH, HTTP-FREE, HTTP-POST.
+Available after NEEDS HTTP

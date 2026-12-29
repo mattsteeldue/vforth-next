@@ -1,0 +1,8 @@
+    HTTP-FREE  --
+
+Gives back to NextZXOS the 8K-pages that hold the answer of HTTP-GET. A
+new HTTP-GET does it by itself; give HTTP-FREE after the last one, and
+before NO-HTTP.
+
+See HTTP-GET.
+Available after NEEDS HTTP

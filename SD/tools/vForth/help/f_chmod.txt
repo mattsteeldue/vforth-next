@@ -1,0 +1,12 @@
+    F_CHMOD  a b1 b2 -- f
+
+Changes the attributes of the file whose zero-terminated name is at
+a. b2 tells which bits to change, b1 their new value.
+Leaves 0 on success.
+  $01 write    $80 read      $02 hidden
+  $04 system   $20 archive
+
+Example, make a file hidden:
+    PAD" name" PAD $02 $02 F_CHMOD .
+
+Available after NEEDS F_CHMOD

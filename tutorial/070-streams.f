@@ -124,9 +124,13 @@ NEEDS [']
 \   in BASIC, before RUN starts vForth (or after BYE):
 \       OPEN #13,"o>words.txt"
 \   in vForth:
-\       13 SELECT WORDS VIDEO
+\       13 SELECT WORDS CR VIDEO
 \   back in BASIC (BYE):
 \       CLOSE #13
+\
+\ The CR ends the last line: WORDS leaves it open, and BASIC's INPUT #
+\ with LINE reads only lines that end with 13 (found on CSpect,
+\ 2026-12-18: without it the last line of WORDS was lost).
 \
 \ The two BASIC lines are already in the loader Forth18.bas, as two
 \ comments, ready to be edited.  Everything that prints can be captured

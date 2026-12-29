@@ -1,0 +1,1425 @@
+# file opened: source/paint-usr.asm
+   1  0000              ;  ______________________________________________________________________
+   2  0000              ;
+   3  0000              ;  paint-usr.asm  --  paint.bin, the flood fill for BANK n USR
+   4  0000              ;
+   5  0000              ;  v-Forth 1.8 companion tool - 2026-12-02
+   6  0000              ;  MIT License (c) 1990-2026 Matteo Vitturi
+   7  0000              ;
+   8  0000              ;  The fill of the .paint dot-command (paint-dot.asm) as a routine in a
+   9  0000              ;  16K bank, for NextBASIC programs (planners/archive/PAINT-DOT-PLAN.md,
+  10  0000              ;  sec. 9-13).  From Get_Mode's table lookup to the end the two files
+  11  0000              ;  are the same, line for line, but for Fill (here a code on BREAK and
+  12  0000              ;  the pixel count), the Err_ names (numbers here, messages there) and
+  13  0000              ;  a few variables at the end: a change to the fill goes into both, and
+  14  0000              ;  diff shows where they part.  Before that, this one differs in where
+  15  0000              ;  it runs ($C000), how the arguments arrive (numbers already evaluated
+  16  0000              ;  by BASIC), how an error is told (a number) and how the mode is read
+  17  0000              ;  (GMODE, not IDE_MODE).
+  18  0000              ;
+  19  0000              ;      10 BANK NEW %b: LOAD "paint.bin" BANK %b
+  20  0000              ;      20 LET r=BANK %b USR(0,x,y)        the current INK
+  21  0000              ;      30 LET r=BANK %b USR(2,x,y,colour)
+  22  0000              ;      40 LET n=BANK %b USR(4,x,y)        the same, giving the pixels
+  23  0000              ;      50 LET n=BANK %b USR(6,x,y,colour)   set by the fill
+  24  0000              ;      60 IF BANK %b PEEK 11 THEN ...       an error
+  25  0000              ;
+  26  0000              ;  The coordinates, colours, edges and screen modes are those of the
+  27  0000              ;  dot-command (see paint-dot.asm).  NextBASIC evaluates the arguments:
+  28  0000              ;  any expression, as for PLOT.
+  29  0000              ;
+  30  0000              ;  At offsets 0 and 2 the result is a code, not an error report: 0
+  31  0000              ;  filled, 1 too few arguments, 2 out of screen, 3 invalid colour, 4
+  32  0000              ;  unknown screen mode, 6 stopped by BREAK, 7 y or colour below 0 or
+  33  0000              ;  above 65535.  (x is taken by BASIC itself: out of range, it gives
+  34  0000              ;  report B before the bank is called, safely.)  BREAK stops the fill
+  35  0000              ;  with 6, but BASIC sees the key too and stops the program with report
+  36  0000              ;  L.
+  37  0000              ;
+  38  0000              ;  Offsets 4 and 6 give the number of pixels the fill has set (0 if the
+  39  0000              ;  start is on an edge, 0 on an error), up to 65535; LAYER 1,2 can reach
+  40  0000              ;  98304, and the whole count, 24 bits, is always at offset 8 of the
+  41  0000              ;  bank: BANK %b DPEEK 8 + 65536 * BANK %b PEEK 10.  Every call leaves
+  42  0000              ;  its code (the result of offsets 0 and 2) at offset 11.  BREAK gives
+  43  0000              ;  the pixels set so far.
+  44  0000              ;
+  45  0000              ;  No CLEAR is needed: RAMTOP can stay where the boot left it
+  46  0000              ;  (test/banktest.bas, NextZXOS 2.10a, PAINT-DOT-PLAN sec. 11).  That
+  47  0000              ;  holds because the routine never gives a ROM report: without CLEAR,
+  48  0000              ;  ERR_SP is at $FF53, in the 16K the bank covers during BANK USR, and a
+  49  0000              ;  report from inside the bank resets the machine (MAME, 2026-12-06,
+  50  0000              ;  PAINT-DOT-PLAN sec. 13).  So FP-TO-BC, not FIND-INT2, whose report B
+  51  0000              ;  was exactly that.
+  52  0000              ;
+  53  0000              ;  Memory: the bank goes on MMU6-7 ($C000-$FFFF), SP arrives in TSTACK
+  54  0000              ;  ($5BED) and the routine moves it to the top of the bank: the code,
+  55  0000              ;  the variables, the seed queue and the stack all live in the bank,
+  56  0000              ;  the queue in what the rest leaves of its 16K (3 bytes a seed).
+  57  0000              ;  emu/test_paint_usr.py runs it headless, with the real ROM 3.
+  58  0000              ;
+  59  0000              ;  Build (from project/dot_PAINT):
+  60  0000              ;      sjasmplus --zxnext --lst=list/paintusr.lst
+  61  0000              ;                --sym=list/paintusr.sym source/paint-usr.asm
+  62  0000              ;  ______________________________________________________________________
+  63  0000              ;
+  64  0000              ;  HOW TO READ THIS LISTING
+  65  0000              ;
+  66  0000              ;  The flow, from one of the four entries: the arguments -> Get_Mode (which of the six
+  67  0000              ;  screen modes, and its sizes and driver from the table Modes) ->
+  68  0000              ;  Check_Range -> Set_Colour -> Set_Origin -> Set_Vectors (the driver
+  69  0000              ;  plugged in) -> Map_Screen -> Fill -> Unmap_Screen -> back.
+  70  0000              ;
+  71  0000              ;  The algorithm (Fill), the scanline span fill: a seed is a pixel
+  72  0000              ;  known to be inside the area.  Take a seed; if it is not filled yet,
+  73  0000              ;  widen it left and right to the edges (Widen), fill that span (Span),
+  74  0000              ;  then look at the rows above and below along the same span and plant
+  75  0000              ;  a seed at the start of each free run (Seeds).  Repeat until no seed
+  76  0000              ;  is left.  A whole row segment is done at each step, not a pixel.
+  77  0000              ;
+  78  0000              ;  The drivers.  The six modes lay their pixels out in four different
+  79  0000              ;  ways (a bit a pixel in the ULA order, the same at 512 across, a
+  80  0000              ;  byte a pixel in Layer 2 or in lo-res).  Fill does not know which:
+  81  0000              ;  it calls Widen, Span, Seeds, Attr, Row_Start, five jp instructions
+  82  0000              ;  whose addresses Set_Vectors writes in from the mode's driver table.
+  83  0000              ;  A table of routines chosen at run time, as a vtable in C++, made
+  84  0000              ;  here by patching the code.
+  85  0000              ;
+  86  0000              ;  One calling convention of NextZXOS is kept here, though no call is
+  87  0000              ;  made: +3DOS calls through M_P3DOS (IDE_MODE in the dot-command)
+  88  0000              ;  answer Fc=1 for SUCCESS, and Get_Mode, which reads GMODE instead,
+  89  0000              ;  answers the same way, so what follows it is the dot's code.
+  90  0000              ;
+  91  0000              ;  Z80N instructions used (the Next's extended Z80): nextreg (write a
+  92  0000              ;  NextReg directly), pixelad (HL = the byte of the ULA pixel x=E,
+  93  0000              ;  y=D), setae (A = the bit of that pixel in its byte, $80 >> (E and
+  94  0000              ;  7)).  They replace a dozen instructions of bit shuffling each.
+  95  0000              ;  ______________________________________________________________________
+  96  0000
+  97  0000                              DEVICE  ZXSPECTRUMNEXT  ; SAVEBIN needs a device
+  98  0000
+  99  0000              FP_TO_BC        equ     $2DA2           ; ROM 3: a number off the
+ 100  0000                                                      ; calculator stack into BC
+ 101  0000              STKBOT          equ     $5C63           ; the calculator stack: bottom
+ 102  0000              STKEND          equ     $5C65           ; and first free byte
+ 103  0000              GMODE           equ     $5C7F           ; graphics layer/mode, low 4 bits
+ 104  0000              ATTR_P          equ     $5C8D           ; the current attributes
+ 105  0000              INKL            equ     $5B5F           ; ink for lo-res; then INK2,
+ 106  0000                                                      ; ATTRULA, ATTRHR, ATTRHC
+ 107  0000              AREA_TOP        equ     $FF00           ; the queue ends below it,
+ 108  0000                                                      ; the stack is above it
+ 109  0000                              org     $C000           ; BANK n USR: the bank on MMU6-7
+ 110  C000
+ 111  C000              ;  ______________________________________________________________________
+ 112  C000              ;
+ 113  C000              ;  entry from BANK n USR(0,x,y) or BANK n USR(2,x,y,colour): x in BC,
+ 114  C000              ;  the others on the calculator stack, the last one on top.  NextZXOS
+ 115  C000              ;  v2.08 (MAME, 2026-12-02) does not give their number in A nor their
+ 116  C000              ;  types in HL and the flags, as the manual says (A = 17, F = 0, always):
+ 117  C000              ;  the offset tells how many, and STKEND - STKBOT (5 bytes a value)
+ 118  C000              ;  that they are really there.  The colour comes off first, then y.
+ 119  C000              ;
+ 120  C000              ;  Four entry points, a jr each, then the pixel count at offset 8.  A =
+ 121  C000              ;  the offset / 2, kept in Entry: bit 0, a colour is given; bit 1, the
+ 122  C000              ;  result is the pixel count instead of a code.  (A jr is 2 bytes, so
+ 123  C000              ;  the four offsets are 0, 2, 4, 6, as USR(n,...) names them.)
+ 124  C000
+ 125  C000              Start:
+ 126  C000 18 0A                        jr      .e0                     ; offset 0: x,y
+ 127  C002 18 0B                        jr      .e2                     ; offset 2: x,y,colour
+ 128  C004 18 0D                        jr      .e4                     ; offset 4: x,y      pixels
+ 129  C006 18 0F                        jr      .e6                     ; offset 6: x,y,col. pixels
+ 130  C008                              ASSERT  $ - Start == 8
+ 131  C008 00 00 00                     db      0, 0, 0                 ; Pixel_Count, offset 8
+ 132  C00B 00                           db      0                       ; Last_Code, offset 11
+ 133  C00C              .e0:
+ 134  C00C AF                           xor     a
+ 135  C00D 18 0A                        jr      .go
+ 136  C00F              .e2:
+ 137  C00F 3E 01                        ld      a, 1
+ 138  C011 18 06                        jr      .go
+ 139  C013              .e4:
+ 140  C013 3E 02                        ld      a, 2
+ 141  C015 18 02                        jr      .go
+ 142  C017              .e6:
+ 143  C017 3E 03                        ld      a, 3
+ 144  C019              .go:
+ 145  C019 ED 73 40 C6                  ld      (Saved_SP), sp
+ 146  C01D              ;  a stack of our own on top of the bank: BANK USR leaves SP in TSTACK
+ 147  C01D              ;  ($5BED), under STKEND, and FIND-INT2 (FP-TO-BC, now) on a number in
+ 148  C01D              ;  floating form
+ 149  C01D              ;  (120/2) runs the calculator, whose TEST-ROOM then gives report 4
+ 150  C01D              ;  "Out of memory" (MAME, 2026-12-02)
+ 151  C01D              ;  (SP = 0: the first push writes at $FFFE-$FFFF, the top of the bank)
+ 152  C01D 31 00 00                     ld      sp, 0                   ; $FFFF down to AREA_TOP
+ 153  C020 DD 22 42 C6                  ld      (Saved_IX), ix
+ 154  C024 ED 43 44 C6                  ld      (Arg_X), bc
+ 155  C028 32 68 C6                     ld      (Entry), a
+ 156  C02B 21 00 00                     ld      hl, 0                   ; no pixels yet: an error
+ 157  C02E 22 08 C0                     ld      (Pixel_Count), hl       ; leaves 0 too (bytes 0-1,
+ 158  C031 22 09 C0                     ld      (Pixel_Count + 1), hl   ; then 1-2)
+ 159  C034 E6 01                        and     1
+ 160  C036 32 4A C6                     ld      (Has_Colour), a
+ 161  C039 2A 65 5C                     ld      hl, (STKEND)
+ 162  C03C ED 5B 63 5C                  ld      de, (STKBOT)
+ 163  C040 A7                           and     a
+ 164  C041 ED 52                        sbc     hl, de                  ; bytes on the stack
+ 165  C043 11 05 00                     ld      de, 5                   ; y
+ 166  C046 A7                           and     a                       ; Fc=0
+ 167  C047 28 02                        jr      z, .need
+ 168  C049 1E 0A                        ld      e, 10                   ; y and the colour
+ 169  C04B              .need:
+ 170  C04B ED 52                        sbc     hl, de
+ 171  C04D 38 50                        jr      c, Usage                ; too few: nothing taken
+ 172  C04F 3A 4A C6                     ld      a, (Has_Colour)
+ 173  C052 A7                           and     a
+ 174  C053 28 07                        jr      z, .y
+ 175  C055 CD B8 C0                     call    Get_Int                 ; 0-65535, else code 7
+ 176  C058 ED 43 48 C6                  ld      (Arg_Colour), bc
+ 177  C05C              .y:
+ 178  C05C CD B8 C0                     call    Get_Int
+ 179  C05F ED 43 46 C6                  ld      (Arg_Y), bc
+ 180  C063
+ 181  C063
+ 182  C063 CD C3 C0                     call    Get_Mode
+ 183  C066 CD 10 C1                     call    Check_Range
+ 184  C069 CD 2F C1                     call    Set_Colour
+ 185  C06C CD 57 C1                     call    Set_Origin
+ 186  C06F CD 6F C1                     call    Set_Vectors
+ 187  C072 CD A0 C1                     call    Map_Screen
+ 188  C075 CD E9 C1                     call    Fill
+ 189  C078 4F                           ld      c, a                    ; Fill: 0 or Err_Break
+ 190  C079 CD DD C1                     call    Unmap_Screen
+ 191  C07C ED 7B 40 C6                  ld      sp, (Saved_SP)
+ 192  C080 DD 2A 42 C6                  ld      ix, (Saved_IX)
+ 193  C084 79                           ld      a, c
+ 194  C085 32 0B C0                     ld      (Last_Code), a          ; 0 or Err_Break
+ 195  C088 06 00                        ld      b, 0                    ; BC: USR's result
+ 196  C08A 3A 68 C6                     ld      a, (Entry)
+ 197  C08D E6 02                        and     2
+ 198  C08F 28 0D                        jr      z, .back                ; offsets 0, 2: the code
+ 199  C091 ED 4B 08 C0                  ld      bc, (Pixel_Count)       ; offsets 4, 6: the pixels,
+ 200  C095 3A 0A C0                     ld      a, (Pixel_Count + 2)    ; 65535 if more
+ 201  C098 A7                           and     a
+ 202  C099 28 03                        jr      z, .back
+ 203  C09B 01 FF FF                     ld      bc, 65535
+ 204  C09E              .back:
+ 205  C09E C9                           ret
+ 206  C09F
+ 207  C09F              Usage:
+ 208  C09F 21 01 00                     ld      hl, Err_Usage
+ 209  C0A2              ;  give up with the code in HL, as USR's result
+ 210  C0A2              ;  (BC is what USR gives back to BASIC: the value of the expression)
+ 211  C0A2              ;  Offsets 4 and 6 give 0 pixels on an error; every offset leaves the
+ 212  C0A2              ;  code at offset 11.  Never a ROM report: without CLEAR, ERR_SP is
+ 213  C0A2              ;  inside the bank during BANK USR, and the report resets the machine
+ 214  C0A2              ;  (MAME, 2026-12-06, PAINT-DOT-PLAN sec. 13).
+ 215  C0A2              Fail:
+ 216  C0A2 ED 7B 40 C6                  ld      sp, (Saved_SP)
+ 217  C0A6 DD 2A 42 C6                  ld      ix, (Saved_IX)
+ 218  C0AA 7D                           ld      a, l
+ 219  C0AB 32 0B C0                     ld      (Last_Code), a
+ 220  C0AE 44                           ld      b, h                    ; 0: the codes are 1-7
+ 221  C0AF 4D                           ld      c, l
+ 222  C0B0 3A 68 C6                     ld      a, (Entry)
+ 223  C0B3 E6 02                        and     2
+ 224  C0B5 C8                           ret     z                       ; offsets 0, 2: the code
+ 225  C0B6 48                           ld      c, b                    ; offsets 4, 6: 0 pixels
+ 226  C0B7 C9                           ret
+ 227  C0B8
+ 228  C0B8              ;  a number off the calculator stack into BC, 0-65535, else Err_Number.
+ 229  C0B8              ;  FIND-INT2 is call FP-TO-BC, jr c,REPORT-B, ret z, REPORT-B: the same
+ 230  C0B8              ;  test here, with a code instead of the report.  FP-TO-BC: Fc=1 above
+ 231  C0B8              ;  65535, NZ below 0 (the sign).
+ 232  C0B8              Get_Int:
+ 233  C0B8 CD A2 2D                     call    FP_TO_BC
+ 234  C0BB 38 01                        jr      c, .bad
+ 235  C0BD C8                           ret     z
+ 236  C0BE              .bad:
+ 237  C0BE 21 07 00                     ld      hl, Err_Number
+ 238  C0C1 18 DF                        jr      Fail                    ; SP reset: no return
+ 239  C0C3
+ 240  C0C3              ;  ______________________________________________________________________
+ 241  C0C3              ;
+ 242  C0C3              ;  the current mode, as IDE_MODE (A=0: query) would give it.  Returns
+ 243  C0C3              ;  A = mode (bits 0-1 layer, bits 2-3 sub-mode of layer 1),
+ 244  C0C3              ;  E = attributes (LAYER 0, 1,1, 1,2, 1,3) or ink (lo-res, Layer 2).
+ 245  C0C3              ;
+ 246  C0C3              ;  Then the mode is looked up in the table Modes, and its row (width,
+ 247  C0C3              ;  height, kind, driver, page) copied with one ldir into the variables
+ 248  C0C3              ;  Width ... Mmu3_Page, which are in the same order (an ASSERT at the
+ 249  C0C3              ;  end checks it).
+ 250  C0C3
+ 251  C0C3              Get_Mode:
+ 252  C0C3              ;  No IDE_MODE from a bank (M_P3DOS pages BASIC's memory back on
+ 253  C0C3              ;  $C000, where this code runs): the mode is GMODE's low 4 bits, the
+ 254  C0C3              ;  same value IDE_MODE gives in A, and E the system variable IDE_MODE
+ 255  C0C3              ;  reads -- the attributes in LAYER 0 and 1,1-1,3, the ink in lo-res
+ 256  C0C3              ;  and Layer 2 (verified with INK 224 in LAYER 2,1; MAME, 2026-12-02).
+ 257  C0C3 3A 7F 5C                     ld      a, (GMODE)
+ 258  C0C6 E6 0F                        and     $0F
+ 259  C0C8 21 8D 5C                     ld      hl, ATTR_P
+ 260  C0CB 28 14                        jr      z, .colour              ; LAYER 0
+ 261  C0CD 21 5F 5B                     ld      hl, INKL
+ 262  C0D0 FE 01                        cp      $01
+ 263  C0D2 28 0D                        jr      z, .colour              ; LAYER 1,0
+ 264  C0D4 23                           inc     hl                      ; INK2
+ 265  C0D5 FE 02                        cp      $02
+ 266  C0D7 28 08                        jr      z, .colour              ; LAYER 2
+ 267  C0D9 4F                           ld      c, a
+ 268  C0DA 0F                           rrca
+ 269  C0DB 0F                           rrca
+ 270  C0DC E6 03                        and     3                       ; 1,1 1,2 1,3: 1 2 3
+ 271  C0DE 85                           add     a, l
+ 272  C0DF 6F                           ld      l, a                    ; ATTRULA ATTRHR ATTRHC
+ 273  C0E0 79                           ld      a, c
+ 274  C0E1              .colour:
+ 275  C0E1 5E                           ld      e, (hl)
+ 276  C0E2 37                           scf                             ; as IDE_MODE: success
+ 277  C0E3 21 04 00                     ld      hl, Err_Mode
+ 278  C0E6 D2 A2 C0                     jp      nc, Fail                ; +3DOS: Fc=1 is success
+ 279  C0E9 32 4B C6                     ld      (Mode), a
+ 280  C0EC 4F                           ld      c, a
+ 281  C0ED 7B                           ld      a, e
+ 282  C0EE 32 56 C6                     ld      (Fill_Colour), a
+ 283  C0F1 21 10 C6                     ld      hl, Modes
+ 284  C0F4 06 06                        ld      b, MODES_N
+ 285  C0F6              .find:
+ 286  C0F6 7E                           ld      a, (hl)
+ 287  C0F7 B9                           cp      c
+ 288  C0F8 28 0C                        jr      z, .found
+ 289  C0FA 11 08 00                     ld      de, MODE_SIZE
+ 290  C0FD 19                           add     hl, de
+ 291  C0FE 10 F6                        djnz    .find
+ 292  C100 21 04 00                     ld      hl, Err_Mode            ; a mode not in the table
+ 293  C103 C3 A2 C0                     jp      Fail
+ 294  C106              .found:
+ 295  C106 23                           inc     hl
+ 296  C107 11 4C C6                     ld      de, Width
+ 297  C10A 01 07 00                     ld      bc, MODE_SIZE - 1       ; Width ... Mmu3_Page
+ 298  C10D ED B0                        ldir
+ 299  C10F C9                           ret
+ 300  C110
+ 301  C110              ;  x < Width and y < Height, or Err_Range
+ 302  C110              ;  (x is compared on 16 bits, as hi-res is 512 wide; y must fit a byte)
+ 303  C110              Check_Range:
+ 304  C110 2A 44 C6                     ld      hl, (Arg_X)
+ 305  C113 ED 5B 4C C6                  ld      de, (Width)
+ 306  C117 A7                           and     a
+ 307  C118 ED 52                        sbc     hl, de
+ 308  C11A 30 0D                        jr      nc, .out
+ 309  C11C 2A 46 C6                     ld      hl, (Arg_Y)
+ 310  C11F 7C                           ld      a, h
+ 311  C120 A7                           and     a
+ 312  C121 20 06                        jr      nz, .out
+ 313  C123 3A 4E C6                     ld      a, (Height)
+ 314  C126 3D                           dec     a
+ 315  C127 BD                           cp      l                       ; Height-1 < y ?
+ 316  C128 D0                           ret     nc
+ 317  C129              .out:
+ 318  C129 21 02 00                     ld      hl, Err_Range
+ 319  C12C C3 A2 C0                     jp      Fail
+ 320  C12F
+ 321  C12F              ;  the colour given, if any, into Fill_Colour.  Kind 0 (attributes):
+ 322  C12F              ;  0-7, the ink bits of the current attributes; kind 1 (lo-res,
+ 323  C12F              ;  Layer 2): 0-255, the palette index itself.
+ 324  C12F              ;  (an attribute byte: bit 7 flash, 6 bright, 5-3 paper, 2-0 ink)
+ 325  C12F              Set_Colour:
+ 326  C12F 3A 4A C6                     ld      a, (Has_Colour)
+ 327  C132 A7                           and     a
+ 328  C133 C8                           ret     z
+ 329  C134 2A 48 C6                     ld      hl, (Arg_Colour)
+ 330  C137 7C                           ld      a, h
+ 331  C138 A7                           and     a
+ 332  C139 20 16                        jr      nz, .bad
+ 333  C13B 3A 4F C6                     ld      a, (Kind)
+ 334  C13E A7                           and     a
+ 335  C13F 7D                           ld      a, l
+ 336  C140 20 0B                        jr      nz, .store              ; kind 1: any 0-255
+ 337  C142 FE 08                        cp      8
+ 338  C144 30 0B                        jr      nc, .bad
+ 339  C146 6F                           ld      l, a
+ 340  C147 3A 56 C6                     ld      a, (Fill_Colour)
+ 341  C14A E6 F8                        and     $F8                     ; keep paper, bright, flash
+ 342  C14C B5                           or      l
+ 343  C14D              .store:
+ 344  C14D 32 56 C6                     ld      (Fill_Colour), a
+ 345  C150 C9                           ret
+ 346  C151              .bad:
+ 347  C151 21 03 00                     ld      hl, Err_Colour
+ 348  C154 C3 A2 C0                     jp      Fail
+ 349  C157
+ 350  C157              ;  the pixel the fill starts from, as screen row and column: in LAYER 0
+ 351  C157              ;  y goes up from the bottom line of the upper screen (row 175)
+ 352  C157              Set_Origin:
+ 353  C157 2A 44 C6                     ld      hl, (Arg_X)
+ 354  C15A 22 57 C6                     ld      (Col), hl
+ 355  C15D 3A 46 C6                     ld      a, (Arg_Y)
+ 356  C160 4F                           ld      c, a
+ 357  C161 3A 4B C6                     ld      a, (Mode)
+ 358  C164 A7                           and     a
+ 359  C165 79                           ld      a, c
+ 360  C166 20 03                        jr      nz, .row
+ 361  C168 3E AF                        ld      a, 175
+ 362  C16A 91                           sub     c
+ 363  C16B              .row:
+ 364  C16B 32 59 C6                     ld      (Row), a
+ 365  C16E C9                           ret
+ 366  C16F
+ 367  C16F              ;  the routines of the mode's driver into Widen, Span, Seeds, Attr,
+ 368  C16F              ;  Row_Start; a mode with no driver yet: Err_Unsupported
+ 369  C16F              ;
+ 370  C16F              ;  Each of the five is a jp nn, 3 bytes: the opcode, then the address.
+ 371  C16F              ;  The loop writes the 2 bytes of the address at Widen+1, skips the
+ 372  C16F              ;  next opcode, and so on: code that writes code, once per run.
+ 373  C16F              Set_Vectors:
+ 374  C16F 2A 50 C6                     ld      hl, (Driver)
+ 375  C172 7C                           ld      a, h
+ 376  C173 B5                           or      l
+ 377  C174 21 05 00                     ld      hl, Err_Unsupported
+ 378  C177 CA A2 C0                     jp      z, Fail
+ 379  C17A 2A 50 C6                     ld      hl, (Driver)
+ 380  C17D 11 9C C2                     ld      de, Widen + 1
+ 381  C180 06 05                        ld      b, DRIVER_N
+ 382  C182              .copy:
+ 383  C182 7E                           ld      a, (hl)                 ; the address, into jp nn
+ 384  C183 12                           ld      (de), a
+ 385  C184 23                           inc     hl
+ 386  C185 13                           inc     de
+ 387  C186 7E                           ld      a, (hl)
+ 388  C187 12                           ld      (de), a
+ 389  C188 23                           inc     hl
+ 390  C189 13                           inc     de
+ 391  C18A 13                           inc     de                      ; over the next jp opcode
+ 392  C18B 10 F5                        djnz    .copy
+ 393  C18D 3A 4E C6                     ld      a, (Height)
+ 394  C190 3D                           dec     a
+ 395  C191 32 5A C6                     ld      (Max_Row), a
+ 396  C194 3A 4C C6                     ld      a, (Width)
+ 397  C197 3D                           dec     a
+ 398  C198 32 5B C6                     ld      (Max_Col), a            ; the byte-a-pixel modes
+ 399  C19B AF                           xor     a
+ 400  C19C 32 5C C6                     ld      (Row_L), a              ; Layer 2 rows start at 0
+ 401  C19F C9                           ret
+ 402  C1A0
+ 403  C1A0              ;  ______________________________________________________________________
+ 404  C1A0              ;
+ 405  C1A0              ;  the screen memory the mode needs on MMU3.  NextBASIC keeps its own
+ 406  C1A0              ;  page there, not page 11 (the upper half of bank 5): the hi-colour
+ 407  C1A0              ;  attributes (LAYER 1,3) are in page 11, the video reads them there.
+ 408  C1A0              ;  Mmu3_Page $FF: Layer 2, whose driver maps its pages itself (L2_Row);
+ 409  C1A0              ;  here only its first page, 2 x NextReg $12 (a 16K bank number).
+ 410  C1A0              ;  NextReg $53 is left as found.
+ 411  C1A0              ;  (the $FF test: inc a turns $FF into 0, Z; dec a puts any other
+ 412  C1A0              ;  value back as it was)
+ 413  C1A0              Map_Screen:
+ 414  C1A0 3A 52 C6                     ld      a, (Mmu3_Page)
+ 415  C1A3 A7                           and     a
+ 416  C1A4 C8                           ret     z
+ 417  C1A5 3E 53                        ld      a, $53
+ 418  C1A7 CD C7 C1                     call    Read_Reg
+ 419  C1AA 32 53 C6                     ld      (Saved_MMU3), a
+ 420  C1AD 3A 52 C6                     ld      a, (Mmu3_Page)
+ 421  C1B0 3C                           inc     a
+ 422  C1B1 28 05                        jr      z, .layer2
+ 423  C1B3 3D                           dec     a
+ 424  C1B4 ED 92 53                     nextreg $53, a
+ 425  C1B7 C9                           ret
+ 426  C1B8              .layer2:
+ 427  C1B8 3E 12                        ld      a, $12                  ; Layer 2 RAM bank
+ 428  C1BA CD C7 C1                     call    Read_Reg
+ 429  C1BD 87                           add     a, a                    ; 16K bank -> 8K page
+ 430  C1BE 32 54 C6                     ld      (L2_Base), a
+ 431  C1C1 3E FF                        ld      a, $FF
+ 432  C1C3 32 55 C6                     ld      (Cur_Page), a           ; none mapped yet
+ 433  C1C6 C9                           ret
+ 434  C1C7
+ 435  C1C7              ;  A = NextReg A, read through $243B/$253B with the interrupts off (an
+ 436  C1C7              ;  interrupt may select another register in between); the interrupt
+ 437  C1C7              ;  state is kept.  BC kept, E lost.
+ 438  C1C7              ;  (ld a, i copies IFF2, "interrupts enabled", into the P/V flag: kept
+ 439  C1C7              ;  on the stack with push af, it says afterwards whether to ei again.
+ 440  C1C7              ;  jp po: P/V reset, they were off, leave them off)
+ 441  C1C7              Read_Reg:
+ 442  C1C7 C5                           push    bc
+ 443  C1C8 5F                           ld      e, a
+ 444  C1C9 ED 57                        ld      a, i                    ; P/V = IFF2
+ 445  C1CB F5                           push    af
+ 446  C1CC F3                           di
+ 447  C1CD 01 3B 24                     ld      bc, $243B
+ 448  C1D0 ED 59                        out     (c), e
+ 449  C1D2 04                           inc     b                       ; $253B
+ 450  C1D3 ED 58                        in      e, (c)
+ 451  C1D5 F1                           pop     af
+ 452  C1D6 E2 DA C1                     jp      po, .di
+ 453  C1D9 FB                           ei
+ 454  C1DA              .di:
+ 455  C1DA 7B                           ld      a, e
+ 456  C1DB C1                           pop     bc
+ 457  C1DC C9                           ret
+ 458  C1DD
+ 459  C1DD              Unmap_Screen:
+ 460  C1DD 3A 52 C6                     ld      a, (Mmu3_Page)
+ 461  C1E0 A7                           and     a
+ 462  C1E1 C8                           ret     z
+ 463  C1E2 3A 53 C6                     ld      a, (Saved_MMU3)
+ 464  C1E5 ED 92 53                     nextreg $53, a
+ 465  C1E8 C9                           ret
+ 466  C1E9
+ 467  C1E9              ;  ______________________________________________________________________
+ 468  C1E9              ;
+ 469  C1E9              ;  the fill: the scanline span fill of inc/PAINT.f, with the seeds in a
+ 470  C1E9              ;  queue (first in, first out) instead of a stack.  The same seeds, the
+ 471  C1E9              ;  same pixels filled; only the order changes, and with it the room the
+ 472  C1E9              ;  seeds need: the fill advances as a front, so the queue holds about
+ 473  C1E9              ;  the seeds of a row or two (256 on a dither of alternate dots, where a
+ 474  C1E9              ;  stack would need 24000; tried on a model in Python, 2026-12-01).
+ 475  C1E9              ;  Throughout, C = screen row; the driver routines keep C.
+ 476  C1E9              ;
+ 477  C1E9              ;  The queue is a ring: Seed_Tail is where the next seed goes in,
+ 478  C1E9              ;  Seed_Head where the next one comes out; both go round from
+ 479  C1E9              ;  Seed_End back to Seed_Base (Wrap).  Seed_Count tells full from empty,
+ 480  C1E9              ;  as Head = Tail means either.
+ 481  C1E9
+ 482  C1E9              Fill:
+ 483  C1E9 21 69 C6                     ld      hl, Seed_Base
+ 484  C1EC 22 62 C6                     ld      (Seed_Head), hl
+ 485  C1EF 22 64 C6                     ld      (Seed_Tail), hl
+ 486  C1F2 21 00 00                     ld      hl, 0
+ 487  C1F5 22 66 C6                     ld      (Seed_Count), hl
+ 488  C1F8 3A 59 C6                     ld      a, (Row)
+ 489  C1FB 4F                           ld      c, a
+ 490  C1FC 2A 57 C6                     ld      hl, (Col)
+ 491  C1FF CD 4B C2                     call    Push_Seed
+ 492  C202              .loop:
+ 493  C202                              ; the keyboard: in a, ($FE) puts A on the high half of
+ 494  C202                              ; the address bus, and a 0 bit there selects a half-row
+ 495  C202                              ; of keys; a key pressed reads as a 0 bit.  Bit 0 is
+ 496  C202                              ; SPACE in half-row $7F, CAPS SHIFT in half-row $FE
+ 497  C202 3E 7F                        ld      a, $7F                  ; SPACE: port $7FFE bit 0
+ 498  C204 DB FE                        in      a, ($FE)
+ 499  C206 1F                           rra
+ 500  C207 38 08                        jr      c, .go
+ 501  C209 3E FE                        ld      a, $FE                  ; CAPS SHIFT: $FEFE bit 0
+ 502  C20B DB FE                        in      a, ($FE)
+ 503  C20D 1F                           rra
+ 504  C20E 3E 06                        ld      a, Err_Break            ; flags kept
+ 505  C210 D0                           ret     nc                      ; BREAK: stop, no error
+ 506  C211              .go:
+ 507  C211 CD 72 C2                     call    Pop_Seed
+ 508  C214 C8                           ret     z                       ; no seeds left: done
+ 509  C215 CD 9B C2                     call    Widen
+ 510  C218 20 E8                        jr      nz, .loop               ; an edge: nothing to do
+ 511  C21A CD 9E C2                     call    Span
+ 512  C21D              ;  Span_R - Span_L + 1 pixels more in Pixel_Count, 24 bits.  Every one
+ 513  C21D              ;  was free and is now set: Widen spans free pixels only, and a pixel
+ 514  C21D              ;  filled is an edge to the next seed, so no span is counted twice.
+ 515  C21D              ;  (Span_L and Span_R are 16 bits in every driver)
+ 516  C21D 2A 5F C6                     ld      hl, (Span_R)
+ 517  C220 ED 5B 5D C6                  ld      de, (Span_L)
+ 518  C224 A7                           and     a
+ 519  C225 ED 52                        sbc     hl, de
+ 520  C227 23                           inc     hl
+ 521  C228 ED 5B 08 C0                  ld      de, (Pixel_Count)
+ 522  C22C 19                           add     hl, de
+ 523  C22D 22 08 C0                     ld      (Pixel_Count), hl
+ 524  C230 30 04                        jr      nc, .counted
+ 525  C232 21 0A C0                     ld      hl, Pixel_Count + 2
+ 526  C235 34                           inc     (hl)
+ 527  C236              .counted:
+ 528  C236              ;  a seed for each free run of the rows above and below
+ 529  C236 79                           ld      a, c
+ 530  C237 A7                           and     a
+ 531  C238 28 05                        jr      z, .below
+ 532  C23A 0D                           dec     c
+ 533  C23B CD A1 C2                     call    Seeds
+ 534  C23E 0C                           inc     c
+ 535  C23F              .below:
+ 536  C23F 3A 5A C6                     ld      a, (Max_Row)
+ 537  C242 B9                           cp      c
+ 538  C243 28 BD                        jr      z, .loop
+ 539  C245 0C                           inc     c
+ 540  C246 CD A1 C2                     call    Seeds
+ 541  C249 18 B7                        jr      .loop
+ 542  C24B
+ 543  C24B              ;  queue row C, column HL; dropped when the queue is full.  BC, HL kept.
+ 544  C24B              ;  (Seed_Cap labels the operand of ld de, SEEDS_N: a test can write a
+ 545  C24B              ;  smaller limit there, to see what a full queue does)
+ 546  C24B              Push_Seed:
+ 547  C24B E5                           push    hl
+ 548  C24C 2A 66 C6                     ld      hl, (Seed_Count)
+ 549  C24F              Seed_Cap        equ     $ + 1                   ; patched by the test
+ 550  C24F 11 DD 12                     ld      de, SEEDS_N
+ 551  C252 A7                           and     a
+ 552  C253 ED 52                        sbc     hl, de
+ 553  C255 E1                           pop     hl                      ; the column
+ 554  C256 D0                           ret     nc                      ; full: drop the seed
+ 555  C257 54                           ld      d, h
+ 556  C258 5D                           ld      e, l
+ 557  C259 E5                           push    hl
+ 558  C25A 2A 66 C6                     ld      hl, (Seed_Count)
+ 559  C25D 23                           inc     hl
+ 560  C25E 22 66 C6                     ld      (Seed_Count), hl
+ 561  C261 2A 64 C6                     ld      hl, (Seed_Tail)
+ 562  C264 71                           ld      (hl), c
+ 563  C265 23                           inc     hl
+ 564  C266 73                           ld      (hl), e
+ 565  C267 23                           inc     hl
+ 566  C268 72                           ld      (hl), d
+ 567  C269 23                           inc     hl
+ 568  C26A CD 8F C2                     call    Wrap
+ 569  C26D 22 64 C6                     ld      (Seed_Tail), hl
+ 570  C270 E1                           pop     hl
+ 571  C271 C9                           ret
+ 572  C272
+ 573  C272              ;  the first seed of the queue into C (row) and HL (column); Z when
+ 574  C272              ;  the queue is empty
+ 575  C272              Pop_Seed:
+ 576  C272 2A 66 C6                     ld      hl, (Seed_Count)
+ 577  C275 7C                           ld      a, h
+ 578  C276 B5                           or      l
+ 579  C277 C8                           ret     z
+ 580  C278 2B                           dec     hl
+ 581  C279 22 66 C6                     ld      (Seed_Count), hl
+ 582  C27C 2A 62 C6                     ld      hl, (Seed_Head)
+ 583  C27F 4E                           ld      c, (hl)
+ 584  C280 23                           inc     hl
+ 585  C281 5E                           ld      e, (hl)
+ 586  C282 23                           inc     hl
+ 587  C283 56                           ld      d, (hl)
+ 588  C284 23                           inc     hl
+ 589  C285 CD 8F C2                     call    Wrap
+ 590  C288 22 62 C6                     ld      (Seed_Head), hl
+ 591  C28B EB                           ex      de, hl
+ 592  C28C F6 01                        or      1                       ; NZ: a seed
+ 593  C28E C9                           ret
+ 594  C28F
+ 595  C28F              ;  HL back to Seed_Base when it reaches Seed_End
+ 596  C28F              Wrap:
+ 597  C28F 7D                           ld      a, l
+ 598  C290 FE 00                        cp      low Seed_End
+ 599  C292 C0                           ret     nz
+ 600  C293 7C                           ld      a, h
+ 601  C294 FE FF                        cp      high Seed_End
+ 602  C296 C0                           ret     nz
+ 603  C297 21 69 C6                     ld      hl, Seed_Base
+ 604  C29A C9                           ret
+ 605  C29B
+ 606  C29B              ;  the routines of the current mode's driver, patched by Set_Vectors:
+ 607  C29B              ;  Widen   row C, column HL: NZ if that pixel is an edge, else Z and the
+ 608  C29B              ;          span of free pixels through it in Span_L, Span_R
+ 609  C29B              ;  Span    fill Span_L..Span_R of row C, attributes through Attr
+ 610  C29B              ;  Seeds   queue the first pixel of each free run of row C within
+ 611  C29B              ;          Span_L..Span_R
+ 612  C29B              ;  Attr    the attribute of the pixel byte at HL; HL kept
+ 613  C29B              ;  Row_Start  a byte a pixel: HL = row C, column 0 (L = Row_L); DE kept
+ 614  C29B              ;  (jp 0 is a placeholder: the 0 is replaced before any call)
+ 615  C29B C3 00 00     Widen:          jp      0
+ 616  C29E C3 00 00     Span:           jp      0
+ 617  C2A1 C3 00 00     Seeds:          jp      0
+ 618  C2A4 C3 00 00     Attr:           jp      0
+ 619  C2A7 C3 00 00     Row_Start:      jp      0
+ 620  C2AA              DRIVER_N        equ     ($ - Widen) / 3
+ 621  C2AA
+ 622  C2AA              ;  ______________________________________________________________________
+ 623  C2AA              ;
+ 624  C2AA              ;  ULA pixel layout at $4000: LAYER 0, 1,1 and 1,3 (columns 0-255).
+ 625  C2AA              ;  The routines walk a row with B = the pixel's bit, HL = its byte, E =
+ 626  C2AA              ;  its column, and take 8 pixels at once where a whole byte is free ($00)
+ 627  C2AA              ;  or all edge ($FF).  PIXELAD gives the byte of (E,D), SETAE the bit.
+ 628  C2AA              ;
+ 629  C2AA              ;  In a row the 32 bytes are consecutive, left to right, and in a byte
+ 630  C2AA              ;  bit 7 is the leftmost pixel: moving right is rrc b (and inc l when
+ 631  C2AA              ;  the bit falls out at the end); moving left is rlc b (dec l).
+ 632  C2AA
+ 633  C2AA BE C2 3B C3  Ula_Driver:     dw      Ula_Widen, Ula_Span, Ula_Seeds, Ula_Attr, No_Op
+ 633  C2AE 67 C3 BC C3
+ 633  C2B2 1F C5
+ 634  C2B4 BE C2 3B C3  Hicol_Driver:   dw      Ula_Widen, Ula_Span, Ula_Seeds, Hicol_Attr, No_Op
+ 634  C2B8 67 C3 CC C3
+ 634  C2BC 1F C5
+ 635  C2BE
+ 636  C2BE              Ula_Widen:
+ 637  C2BE 51                           ld      d, c
+ 638  C2BF 5D                           ld      e, l
+ 639  C2C0 ED 94                        pixelad
+ 640  C2C2 ED 95                        setae
+ 641  C2C4 47                           ld      b, a
+ 642  C2C5 A6                           and     (hl)
+ 643  C2C6 C0                           ret     nz                      ; an edge
+ 644  C2C7 E5                           push    hl
+ 645  C2C8 C5                           push    bc
+ 646  C2C9 D5                           push    de
+ 647  C2CA              .right:
+ 648  C2CA 7B                           ld      a, e
+ 649  C2CB 3C                           inc     a
+ 650  C2CC 28 18                        jr      z, .r_end               ; column 255
+ 651  C2CE CB 08                        rrc     b
+ 652  C2D0 30 0D                        jr      nc, .r_bit
+ 653  C2D2 2C                           inc     l                       ; the next byte
+ 654  C2D3 7E                           ld      a, (hl)
+ 655  C2D4 A7                           and     a
+ 656  C2D5 20 08                        jr      nz, .r_bit
+ 657  C2D7 7B                           ld      a, e                    ; 8 free pixels
+ 658  C2D8 C6 08                        add     a, 8
+ 659  C2DA 5F                           ld      e, a
+ 660  C2DB 06 01                        ld      b, $01                  ; at the last of them
+ 661  C2DD 18 EB                        jr      .right
+ 662  C2DF              .r_bit:
+ 663  C2DF 7E                           ld      a, (hl)
+ 664  C2E0 A0                           and     b
+ 665  C2E1 20 03                        jr      nz, .r_end
+ 666  C2E3 1C                           inc     e
+ 667  C2E4 18 E4                        jr      .right
+ 668  C2E6              .r_end:
+ 669  C2E6 7B                           ld      a, e
+ 670  C2E7 32 5F C6                     ld      (Span_R), a
+ 671  C2EA D1                           pop     de
+ 672  C2EB C1                           pop     bc
+ 673  C2EC E1                           pop     hl
+ 674  C2ED              .left:
+ 675  C2ED 7B                           ld      a, e
+ 676  C2EE A7                           and     a
+ 677  C2EF 28 18                        jr      z, .l_end               ; column 0
+ 678  C2F1 CB 00                        rlc     b
+ 679  C2F3 30 0D                        jr      nc, .l_bit
+ 680  C2F5 2D                           dec     l                       ; the byte before
+ 681  C2F6 7E                           ld      a, (hl)
+ 682  C2F7 A7                           and     a
+ 683  C2F8 20 08                        jr      nz, .l_bit
+ 684  C2FA 7B                           ld      a, e                    ; 8 free pixels
+ 685  C2FB D6 08                        sub     8
+ 686  C2FD 5F                           ld      e, a
+ 687  C2FE 06 80                        ld      b, $80                  ; at the first of them
+ 688  C300 18 EB                        jr      .left
+ 689  C302              .l_bit:
+ 690  C302 7E                           ld      a, (hl)
+ 691  C303 A0                           and     b
+ 692  C304 20 03                        jr      nz, .l_end
+ 693  C306 1D                           dec     e
+ 694  C307 18 E4                        jr      .left
+ 695  C309              .l_end:
+ 696  C309 7B                           ld      a, e
+ 697  C30A 32 5D C6                     ld      (Span_L), a
+ 698  C30D AF                           xor     a                       ; Z: filled span found
+ 699  C30E 32 5E C6                     ld      (Span_L + 1), a
+ 700  C311 32 60 C6                     ld      (Span_R + 1), a
+ 701  C314 C9                           ret
+ 702  C315
+ 703  C315              ;  HL, B, E at the first pixel of Span_L..Span_R on row C, D = how many
+ 704  C315              ;  pixels (0 = 256)
+ 705  C315              Ula_Start:
+ 706  C315 3A 5D C6                     ld      a, (Span_L)
+ 707  C318 5F                           ld      e, a
+ 708  C319 51                           ld      d, c
+ 709  C31A ED 94                        pixelad
+ 710  C31C ED 95                        setae
+ 711  C31E 47                           ld      b, a
+ 712  C31F 3A 5F C6                     ld      a, (Span_R)
+ 713  C322 93                           sub     e
+ 714  C323 3C                           inc     a
+ 715  C324 57                           ld      d, a
+ 716  C325 C9                           ret
+ 717  C326
+ 718  C326              ;  at the first pixel of a byte (B = $80): Z if the whole byte is in
+ 719  C326              ;  the span, that is 8 or more pixels to go
+ 720  C326              Ula_Eight:
+ 721  C326 7A                           ld      a, d
+ 722  C327 3D                           dec     a                       ; 0 (256 to go) -> 255
+ 723  C328 FE 07                        cp      7
+ 724  C32A 38 02                        jr      c, .no
+ 725  C32C AF                           xor     a
+ 726  C32D C9                           ret
+ 727  C32E              .no:
+ 728  C32E F6 01                        or      1
+ 729  C330 C9                           ret
+ 730  C331
+ 731  C331              ;  past a whole byte: 8 columns on, 8 pixels fewer; Z when none left
+ 732  C331              Ula_Skip8:
+ 733  C331 7B                           ld      a, e
+ 734  C332 C6 08                        add     a, 8
+ 735  C334 5F                           ld      e, a
+ 736  C335 2C                           inc     l
+ 737  C336 7A                           ld      a, d
+ 738  C337 D6 08                        sub     8
+ 739  C339 57                           ld      d, a
+ 740  C33A C9                           ret
+ 741  C33B
+ 742  C33B              Ula_Span:
+ 743  C33B CD 15 C3                     call    Ula_Start
+ 744  C33E              .loop:
+ 745  C33E CB 78                        bit     7, b
+ 746  C340 28 10                        jr      z, .bit                 ; inside a byte
+ 747  C342 CD 26 C3                     call    Ula_Eight
+ 748  C345 20 0B                        jr      nz, .bit
+ 749  C347 36 FF                        ld      (hl), $FF
+ 750  C349 CD A4 C2                     call    Attr
+ 751  C34C CD 31 C3                     call    Ula_Skip8
+ 752  C34F 20 ED                        jr      nz, .loop
+ 753  C351 C9                           ret
+ 754  C352              .bit:
+ 755  C352 7E                           ld      a, (hl)
+ 756  C353 B0                           or      b
+ 757  C354 77                           ld      (hl), a
+ 758  C355 CB 08                        rrc     b
+ 759  C357 30 04                        jr      nc, .same
+ 760  C359 CD A4 C2                     call    Attr                    ; the byte is done
+ 761  C35C 2C                           inc     l
+ 762  C35D              .same:
+ 763  C35D 15                           dec     d
+ 764  C35E 20 DE                        jr      nz, .loop
+ 765  C360 78                           ld      a, b
+ 766  C361 FE 80                        cp      $80
+ 767  C363 C8                           ret     z                       ; the last byte is done
+ 768  C364 C3 A4 C2                     jp      Attr
+ 769  C367
+ 770  C367              Ula_Seeds:
+ 771  C367 CD 15 C3                     call    Ula_Start
+ 772  C36A AF                           xor     a
+ 773  C36B 32 61 C6                     ld      (Run), a
+ 774  C36E              .loop:
+ 775  C36E CB 78                        bit     7, b
+ 776  C370 28 1F                        jr      z, .bit                 ; inside a byte
+ 777  C372 CD 26 C3                     call    Ula_Eight
+ 778  C375 20 1A                        jr      nz, .bit
+ 779  C377 7E                           ld      a, (hl)
+ 780  C378 3C                           inc     a
+ 781  C379 28 0C                        jr      z, .edges               ; $FF: 8 edges
+ 782  C37B 3D                           dec     a
+ 783  C37C 20 13                        jr      nz, .bit                ; mixed: pixel by pixel
+ 784  C37E 3A 61 C6                     ld      a, (Run)                ; $00: 8 free pixels
+ 785  C381 A7                           and     a
+ 786  C382 CC AC C3                     call    z, Seed_E
+ 787  C385 18 04                        jr      .skip8
+ 788  C387              .edges:
+ 789  C387 AF                           xor     a
+ 790  C388 32 61 C6                     ld      (Run), a
+ 791  C38B              .skip8:
+ 792  C38B CD 31 C3                     call    Ula_Skip8
+ 793  C38E 20 DE                        jr      nz, .loop
+ 794  C390 C9                           ret
+ 795  C391              .bit:
+ 796  C391 7E                           ld      a, (hl)
+ 797  C392 A0                           and     b
+ 798  C393 28 06                        jr      z, .free
+ 799  C395 AF                           xor     a                       ; an edge ends the run
+ 800  C396 32 61 C6                     ld      (Run), a
+ 801  C399 18 07                        jr      .next
+ 802  C39B              .free:
+ 803  C39B 3A 61 C6                     ld      a, (Run)
+ 804  C39E A7                           and     a
+ 805  C39F CC AC C3                     call    z, Seed_E               ; the first pixel of a run
+ 806  C3A2              .next:
+ 807  C3A2 1C                           inc     e
+ 808  C3A3 CB 08                        rrc     b
+ 809  C3A5 30 01                        jr      nc, .same
+ 810  C3A7 2C                           inc     l
+ 811  C3A8              .same:
+ 812  C3A8 15                           dec     d
+ 813  C3A9 20 C3                        jr      nz, .loop
+ 814  C3AB C9                           ret
+ 815  C3AC
+ 816  C3AC              ;  queue row C, column E, and mark a run as started
+ 817  C3AC              Seed_E:
+ 818  C3AC E5                           push    hl
+ 819  C3AD D5                           push    de
+ 820  C3AE 26 00                        ld      h, 0
+ 821  C3B0 6B                           ld      l, e
+ 822  C3B1 CD 4B C2                     call    Push_Seed
+ 823  C3B4 D1                           pop     de
+ 824  C3B5 E1                           pop     hl
+ 825  C3B6 3E 01                        ld      a, 1
+ 826  C3B8 32 61 C6                     ld      (Run), a
+ 827  C3BB C9                           ret
+ 828  C3BC
+ 829  C3BC              ;  the 8x8 attribute at $5800 (LAYER 0, 1,1)
+ 830  C3BC              ;
+ 831  C3BC              ;  A pixel byte is at  010 y7 y6 y2 y1 y0 | y5 y4 y3 x7 x6 x5 x4 x3
+ 832  C3BC              ;  its attribute at    010 1 1 0 y7 y6    | y5 y4 y3 x7 x6 x5 x4 x3
+ 833  C3BC              ;  L is the same; H loses y2-y0 (the pixel row inside the cell) and
+ 834  C3BC              ;  becomes $58 + y7 y6: three rrca bring y7 y6 to bits 1-0.
+ 835  C3BC              Ula_Attr:
+ 836  C3BC E5                           push    hl
+ 837  C3BD 7C                           ld      a, h                    ; 010 y7 y6 y2 y1 y0
+ 838  C3BE 0F                           rrca
+ 839  C3BF 0F                           rrca
+ 840  C3C0 0F                           rrca
+ 841  C3C1 E6 03                        and     3                       ; y7 y6
+ 842  C3C3 F6 58                        or      $58
+ 843  C3C5 67                           ld      h, a
+ 844  C3C6 3A 56 C6                     ld      a, (Fill_Colour)
+ 845  C3C9 77                           ld      (hl), a
+ 846  C3CA E1                           pop     hl
+ 847  C3CB C9                           ret
+ 848  C3CC
+ 849  C3CC              ;  the 8x1 attribute at $6000 (LAYER 1,3; page 11 on MMU3)
+ 850  C3CC              ;  (one attribute byte per pixel byte, at the same place 8K higher:
+ 851  C3CC              ;  bit 5 of H is the 8K step)
+ 852  C3CC              Hicol_Attr:
+ 853  C3CC CB EC                        set     5, h                    ; $4000 -> $6000
+ 854  C3CE 3A 56 C6                     ld      a, (Fill_Colour)
+ 855  C3D1 77                           ld      (hl), a
+ 856  C3D2 CB AC                        res     5, h
+ 857  C3D4 C9                           ret
+ 858  C3D5
+ 859  C3D5              ;  ______________________________________________________________________
+ 860  C3D5              ;
+ 861  C3D5              ;  Hi-res, LAYER 1,2, 512x192 (Timex): the ULA layout, but the bytes of
+ 862  C3D5              ;  a row alternate between the screen at $4000 (columns 0-7, 16-23 ...)
+ 863  C3D5              ;  and the one at $6000 (8-15, 24-31 ...), page 11 on MMU3; no
+ 864  C3D5              ;  attributes.  Edge: a pixel set.  The column needs 16 bits: the
+ 865  C3D5              ;  routines walk a row with B = the pixel's bit, HL = its byte, DE = its
+ 866  C3D5              ;  column, and stop at Span_R.
+ 867  C3D5
+ 868  C3D5 31 C4 8B C4  Hires_Driver:   dw      Hires_Widen, Hires_Span, Hires_Seeds, No_Op, No_Op
+ 868  C3D9 BD C4 1F C5
+ 868  C3DD 1F C5
+ 869  C3DF
+ 870  C3DF              ;  HL = the byte of row C, column DE, B = its bit; DE kept
+ 871  C3DF              ;  (column DE / 2 is the column of a 256-wide screen with the same
+ 872  C3DF              ;  byte, so pixelad can find it; bit 3 of DE then says which of the
+ 873  C3DF              ;  two screens; setae takes the bit from the low 3 bits of E, which
+ 874  C3DF              ;  pop de has put back)
+ 875  C3DF              Hi_Addr:
+ 876  C3DF D5                           push    de
+ 877  C3E0 CB 3A                        srl     d                       ; byte (DE/2)/8 = DE/16
+ 878  C3E2 CB 1B                        rr      e
+ 879  C3E4 51                           ld      d, c
+ 880  C3E5 ED 94                        pixelad
+ 881  C3E7 D1                           pop     de
+ 882  C3E8 CB 5B                        bit     3, e                    ; odd byte: at $6000
+ 883  C3EA 28 02                        jr      z, .even
+ 884  C3EC CB EC                        set     5, h
+ 885  C3EE              .even:
+ 886  C3EE ED 95                        setae
+ 887  C3F0 47                           ld      b, a
+ 888  C3F1 C9                           ret
+ 889  C3F2
+ 890  C3F2              ;  HL to the byte on the right, or on the left
+ 891  C3F2              ;  (from $4000 to the same byte at $6000; from $6000 to the next byte
+ 892  C3F2              ;  at $4000: the two screens interleave)
+ 893  C3F2              Hi_Next:
+ 894  C3F2 CB 6C                        bit     5, h
+ 895  C3F4 28 04                        jr      z, .odd
+ 896  C3F6 CB AC                        res     5, h
+ 897  C3F8 2C                           inc     l
+ 898  C3F9 C9                           ret
+ 899  C3FA              .odd:
+ 900  C3FA CB EC                        set     5, h
+ 901  C3FC C9                           ret
+ 902  C3FD
+ 903  C3FD              Hi_Prev:
+ 904  C3FD CB 6C                        bit     5, h
+ 905  C3FF 20 04                        jr      nz, .even
+ 906  C401 CB EC                        set     5, h
+ 907  C403 2D                           dec     l
+ 908  C404 C9                           ret
+ 909  C405              .even:
+ 910  C405 CB AC                        res     5, h
+ 911  C407 C9                           ret
+ 912  C408
+ 913  C408              ;  Z if DE = Span_R
+ 914  C408              Hi_At_End:
+ 915  C408 3A 5F C6                     ld      a, (Span_R)
+ 916  C40B BB                           cp      e
+ 917  C40C C0                           ret     nz
+ 918  C40D 3A 60 C6                     ld      a, (Span_R + 1)
+ 919  C410 BA                           cp      d
+ 920  C411 C9                           ret
+ 921  C412
+ 922  C412              ;  at the first pixel of a byte: Z if the whole byte is in the span,
+ 923  C412              ;  Span_R - DE >= 7
+ 924  C412              Hi_Eight:
+ 925  C412 E5                           push    hl
+ 926  C413 2A 5F C6                     ld      hl, (Span_R)
+ 927  C416 A7                           and     a
+ 928  C417 ED 52                        sbc     hl, de
+ 929  C419 7C                           ld      a, h
+ 930  C41A A7                           and     a
+ 931  C41B 20 09                        jr      nz, .yes
+ 932  C41D 7D                           ld      a, l
+ 933  C41E FE 07                        cp      7
+ 934  C420 30 04                        jr      nc, .yes
+ 935  C422 E1                           pop     hl
+ 936  C423 F6 01                        or      1                       ; NZ
+ 937  C425 C9                           ret
+ 938  C426              .yes:
+ 939  C426 E1                           pop     hl
+ 940  C427 AF                           xor     a                       ; Z
+ 941  C428 C9                           ret
+ 942  C429
+ 943  C429              ;  DE on 7 columns, to the last pixel of the byte; HL kept
+ 944  C429              Hi_Plus7:
+ 945  C429 E5                           push    hl
+ 946  C42A 21 07 00                     ld      hl, 7
+ 947  C42D 19                           add     hl, de
+ 948  C42E EB                           ex      de, hl
+ 949  C42F E1                           pop     hl
+ 950  C430 C9                           ret
+ 951  C431
+ 952  C431              Hires_Widen:
+ 953  C431 EB                           ex      de, hl                  ; DE = column
+ 954  C432 CD DF C3                     call    Hi_Addr
+ 955  C435 78                           ld      a, b
+ 956  C436 A6                           and     (hl)
+ 957  C437 C0                           ret     nz                      ; an edge
+ 958  C438 E5                           push    hl
+ 959  C439 C5                           push    bc
+ 960  C43A D5                           push    de
+ 961  C43B              .right:
+ 962  C43B 7B                           ld      a, e
+ 963  C43C 3C                           inc     a
+ 964  C43D 20 04                        jr      nz, .r_go
+ 965  C43F CB 42                        bit     0, d
+ 966  C441 20 1A                        jr      nz, .r_end              ; column 511
+ 967  C443              .r_go:
+ 968  C443 CB 08                        rrc     b
+ 969  C445 30 0F                        jr      nc, .r_bit
+ 970  C447 CD F2 C3                     call    Hi_Next
+ 971  C44A 7E                           ld      a, (hl)
+ 972  C44B A7                           and     a
+ 973  C44C 20 08                        jr      nz, .r_bit
+ 974  C44E 13                           inc     de                      ; 8 free pixels
+ 975  C44F CD 29 C4                     call    Hi_Plus7
+ 976  C452 06 01                        ld      b, $01                  ; at the last of them
+ 977  C454 18 E5                        jr      .right
+ 978  C456              .r_bit:
+ 979  C456 7E                           ld      a, (hl)
+ 980  C457 A0                           and     b
+ 981  C458 20 03                        jr      nz, .r_end
+ 982  C45A 13                           inc     de
+ 983  C45B 18 DE                        jr      .right
+ 984  C45D              .r_end:
+ 985  C45D ED 53 5F C6                  ld      (Span_R), de
+ 986  C461 D1                           pop     de
+ 987  C462 C1                           pop     bc
+ 988  C463 E1                           pop     hl
+ 989  C464              .left:
+ 990  C464 7A                           ld      a, d
+ 991  C465 B3                           or      e
+ 992  C466 28 1D                        jr      z, .l_end               ; column 0
+ 993  C468 CB 00                        rlc     b
+ 994  C46A 30 12                        jr      nc, .l_bit
+ 995  C46C CD FD C3                     call    Hi_Prev
+ 996  C46F 7E                           ld      a, (hl)
+ 997  C470 A7                           and     a
+ 998  C471 20 0B                        jr      nz, .l_bit
+ 999  C473 E5                           push    hl                      ; 8 free pixels
+1000  C474 21 F8 FF                     ld      hl, -8
+1001  C477 19                           add     hl, de
+1002  C478 EB                           ex      de, hl
+1003  C479 E1                           pop     hl
+1004  C47A 06 80                        ld      b, $80                  ; at the first of them
+1005  C47C 18 E6                        jr      .left
+1006  C47E              .l_bit:
+1007  C47E 7E                           ld      a, (hl)
+1008  C47F A0                           and     b
+1009  C480 20 03                        jr      nz, .l_end
+1010  C482 1B                           dec     de
+1011  C483 18 DF                        jr      .left
+1012  C485              .l_end:
+1013  C485 ED 53 5D C6                  ld      (Span_L), de
+1014  C489 AF                           xor     a                       ; Z: span found
+1015  C48A C9                           ret
+1016  C48B
+1017  C48B              Hires_Span:
+1018  C48B ED 5B 5D C6                  ld      de, (Span_L)
+1019  C48F CD DF C3                     call    Hi_Addr
+1020  C492              .loop:
+1021  C492 CB 78                        bit     7, b
+1022  C494 28 0C                        jr      z, .bit                 ; inside a byte
+1023  C496 CD 12 C4                     call    Hi_Eight
+1024  C499 20 07                        jr      nz, .bit
+1025  C49B 36 FF                        ld      (hl), $FF
+1026  C49D CD 29 C4                     call    Hi_Plus7
+1027  C4A0 18 11                        jr      .next_byte
+1028  C4A2              .bit:
+1029  C4A2 7E                           ld      a, (hl)
+1030  C4A3 B0                           or      b
+1031  C4A4 77                           ld      (hl), a
+1032  C4A5 CD 08 C4                     call    Hi_At_End
+1033  C4A8 C8                           ret     z
+1034  C4A9 13                           inc     de
+1035  C4AA CB 08                        rrc     b
+1036  C4AC 30 E4                        jr      nc, .loop
+1037  C4AE CD F2 C3                     call    Hi_Next
+1038  C4B1 18 DF                        jr      .loop
+1039  C4B3              .next_byte:
+1040  C4B3 CD 08 C4                     call    Hi_At_End
+1041  C4B6 C8                           ret     z
+1042  C4B7 13                           inc     de
+1043  C4B8 CD F2 C3                     call    Hi_Next
+1044  C4BB 18 D5                        jr      .loop
+1045  C4BD
+1046  C4BD              Hires_Seeds:
+1047  C4BD ED 5B 5D C6                  ld      de, (Span_L)
+1048  C4C1 CD DF C3                     call    Hi_Addr
+1049  C4C4 AF                           xor     a
+1050  C4C5 32 61 C6                     ld      (Run), a
+1051  C4C8              .loop:
+1052  C4C8 CB 78                        bit     7, b
+1053  C4CA 28 26                        jr      z, .bit                 ; inside a byte
+1054  C4CC CD 12 C4                     call    Hi_Eight
+1055  C4CF 20 21                        jr      nz, .bit
+1056  C4D1 7E                           ld      a, (hl)
+1057  C4D2 3C                           inc     a
+1058  C4D3 28 0C                        jr      z, .edges               ; $FF: 8 edges
+1059  C4D5 3D                           dec     a
+1060  C4D6 20 1A                        jr      nz, .bit                ; mixed: pixel by pixel
+1061  C4D8 3A 61 C6                     ld      a, (Run)                ; $00: 8 free pixels
+1062  C4DB A7                           and     a
+1063  C4DC CC 11 C5                     call    z, Seed_DE
+1064  C4DF 18 04                        jr      .skip8
+1065  C4E1              .edges:
+1066  C4E1 AF                           xor     a
+1067  C4E2 32 61 C6                     ld      (Run), a
+1068  C4E5              .skip8:
+1069  C4E5 CD 29 C4                     call    Hi_Plus7
+1070  C4E8 CD 08 C4                     call    Hi_At_End
+1071  C4EB C8                           ret     z
+1072  C4EC 13                           inc     de
+1073  C4ED CD F2 C3                     call    Hi_Next
+1074  C4F0 18 D6                        jr      .loop
+1075  C4F2              .bit:
+1076  C4F2 7E                           ld      a, (hl)
+1077  C4F3 A0                           and     b
+1078  C4F4 28 06                        jr      z, .free
+1079  C4F6 AF                           xor     a                       ; an edge ends the run
+1080  C4F7 32 61 C6                     ld      (Run), a
+1081  C4FA 18 07                        jr      .next
+1082  C4FC              .free:
+1083  C4FC 3A 61 C6                     ld      a, (Run)
+1084  C4FF A7                           and     a
+1085  C500 CC 11 C5                     call    z, Seed_DE              ; the first pixel of a run
+1086  C503              .next:
+1087  C503 CD 08 C4                     call    Hi_At_End
+1088  C506 C8                           ret     z
+1089  C507 13                           inc     de
+1090  C508 CB 08                        rrc     b
+1091  C50A 30 BC                        jr      nc, .loop
+1092  C50C CD F2 C3                     call    Hi_Next
+1093  C50F 18 B7                        jr      .loop
+1094  C511
+1095  C511              ;  queue row C, column DE, and mark a run as started
+1096  C511              Seed_DE:
+1097  C511 E5                           push    hl
+1098  C512 D5                           push    de
+1099  C513 EB                           ex      de, hl
+1100  C514 CD 4B C2                     call    Push_Seed
+1101  C517 D1                           pop     de
+1102  C518 E1                           pop     hl
+1103  C519 3E 01                        ld      a, 1
+1104  C51B 32 61 C6                     ld      (Run), a
+1105  C51E C9                           ret
+1106  C51F
+1107  C51F              No_Op:
+1108  C51F C9                           ret                             ; no attributes, no Row
+1109  C520
+1110  C520              ;  ______________________________________________________________________
+1111  C520              ;
+1112  C520              ;  A byte a pixel, the palette index: Layer 2 and lo-res.  Edge: a pixel
+1113  C520              ;  of the fill colour, as L1-EDGE in the Forth; an area closed by another
+1114  C520              ;  colour does not stop the fill.  Row_Start gives the start of a row,
+1115  C520              ;  column 0, with L = Row_L (0 in Layer 2, 0 or $80 in lo-res), so that
+1116  C520              ;  a row never crosses a 256-byte boundary; CPIR/CPDR look for edges.
+1117  C520              ;
+1118  C520              ;  Layer 2, 256x192: six 8K pages from L2_Base, 32 rows each, mapped one
+1119  C520              ;  at a time on MMU3 ($6000-$7FFF): row C at page L2_Base + C/32,
+1120  C520              ;  address $6000 + (C mod 32) * 256.
+1121  C520              ;  Lo-res, LAYER 1,0, 128x96: rows 0-47 at $4000, rows 48-95 at $6000
+1122  C520              ;  (page 11 on MMU3), 128 bytes each.
+1123  C520              ;
+1124  C520              ;  [Z80] cpir: compare A with (HL), HL+1, BC-1, until equal (Z) or BC
+1125  C520              ;  = 0; cpdr the same going down.  A search for a byte in one
+1126  C520              ;  instruction: here, the first pixel of the fill colour.
+1127  C520
+1128  C520 7A C5 CC C5  L2_Driver:      dw      Byte_Widen, Byte_Span, Byte_Seeds, No_Op, L2_Row
+1128  C524 E3 C5 1F C5
+1128  C528 34 C5
+1129  C52A 7A C5 CC C5  Lores_Driver:   dw      Byte_Widen, Byte_Span, Byte_Seeds, No_Op, Lores_Row
+1129  C52E E3 C5 1F C5
+1129  C532 53 C5
+1130  C534
+1131  C534              ;  (a page is mapped only when the row is in another one: Cur_Page
+1132  C534              ;  remembers which is on MMU3)
+1133  C534              L2_Row:
+1134  C534 D5                           push    de
+1135  C535 79                           ld      a, c
+1136  C536 07                           rlca                            ; C/32: the top 3 bits
+1137  C537 07                           rlca
+1138  C538 07                           rlca
+1139  C539 E6 07                        and     7
+1140  C53B 21 54 C6                     ld      hl, L2_Base
+1141  C53E 86                           add     a, (hl)
+1142  C53F 21 55 C6                     ld      hl, Cur_Page
+1143  C542 BE                           cp      (hl)
+1144  C543 28 04                        jr      z, .mapped
+1145  C545 77                           ld      (hl), a
+1146  C546 ED 92 53                     nextreg $53, a
+1147  C549              .mapped:
+1148  C549 79                           ld      a, c
+1149  C54A E6 1F                        and     31
+1150  C54C F6 60                        or      $60
+1151  C54E 67                           ld      h, a
+1152  C54F 2E 00                        ld      l, 0
+1153  C551 D1                           pop     de
+1154  C552 C9                           ret
+1155  C553
+1156  C553              ;  (row * 128 into HL: the row shifted right once into L leaves half
+1157  C553              ;  in A, the high byte, and the lowest bit as $80 in L)
+1158  C553              Lores_Row:
+1159  C553 79                           ld      a, c
+1160  C554 26 40                        ld      h, $40
+1161  C556 FE 30                        cp      48
+1162  C558 38 04                        jr      c, .half
+1163  C55A D6 30                        sub     48                      ; rows 48-95
+1164  C55C 26 60                        ld      h, $60
+1165  C55E              .half:
+1166  C55E 2E 00                        ld      l, 0
+1167  C560 CB 3F                        srl     a                       ; row * 128
+1168  C562 CB 1D                        rr      l
+1169  C564 84                           add     a, h
+1170  C565 67                           ld      h, a
+1171  C566 7D                           ld      a, l
+1172  C567 32 5C C6                     ld      (Row_L), a
+1173  C56A C9                           ret
+1174  C56B
+1175  C56B              ;  HL at row C, column E; A lost
+1176  C56B              ;  (an 8-bit add to L is enough: a row never crosses 256)
+1177  C56B              Byte_At:
+1178  C56B CD A7 C2                     call    Row_Start
+1179  C56E 7D                           ld      a, l
+1180  C56F 83                           add     a, e
+1181  C570 6F                           ld      l, a
+1182  C571 C9                           ret
+1183  C572
+1184  C572              ;  E = column - Row_L, from L
+1185  C572              Byte_Col:
+1186  C572 3A 5C C6                     ld      a, (Row_L)
+1187  C575 5F                           ld      e, a
+1188  C576 7D                           ld      a, l
+1189  C577 93                           sub     e
+1190  C578 5F                           ld      e, a
+1191  C579 C9                           ret
+1192  C57A
+1193  C57A              Byte_Widen:
+1194  C57A 5D                           ld      e, l
+1195  C57B CD 6B C5                     call    Byte_At
+1196  C57E 3A 56 C6                     ld      a, (Fill_Colour)
+1197  C581 BE                           cp      (hl)
+1198  C582 20 03                        jr      nz, .free
+1199  C584 F6 01                        or      1                       ; NZ: an edge
+1200  C586 C9                           ret
+1201  C587              .free:
+1202  C587 C5                           push    bc
+1203  C588 E5                           push    hl
+1204  C589 D5                           push    de
+1205  C58A              ;  right: the first edge after the seed
+1206  C58A 3A 5B C6                     ld      a, (Max_Col)
+1207  C58D 57                           ld      d, a                    ; none: up to the last
+1208  C58E 93                           sub     e                       ; pixels to the right
+1209  C58F 28 11                        jr      z, .r_end
+1210  C591 4F                           ld      c, a
+1211  C592 06 00                        ld      b, 0
+1212  C594 23                           inc     hl
+1213  C595 3A 56 C6                     ld      a, (Fill_Colour)
+1214  C598 ED B1                        cpir                            ; HL past the edge, or
+1215  C59A 20 06                        jr      nz, .r_end              ; no edge
+1216  C59C 2B                           dec     hl
+1217  C59D 2B                           dec     hl
+1218  C59E CD 72 C5                     call    Byte_Col
+1219  C5A1 53                           ld      d, e
+1220  C5A2              .r_end:
+1221  C5A2 7A                           ld      a, d
+1222  C5A3 32 5F C6                     ld      (Span_R), a
+1223  C5A6              ;  left: the first edge before the seed
+1224  C5A6 D1                           pop     de
+1225  C5A7 E1                           pop     hl
+1226  C5A8 16 00                        ld      d, 0                    ; none: from column 0
+1227  C5AA 7B                           ld      a, e
+1228  C5AB A7                           and     a
+1229  C5AC 28 11                        jr      z, .l_end
+1230  C5AE 4F                           ld      c, a
+1231  C5AF 06 00                        ld      b, 0
+1232  C5B1 2B                           dec     hl
+1233  C5B2 3A 56 C6                     ld      a, (Fill_Colour)
+1234  C5B5 ED B9                        cpdr                            ; HL before the edge
+1235  C5B7 20 06                        jr      nz, .l_end
+1236  C5B9 23                           inc     hl
+1237  C5BA 23                           inc     hl
+1238  C5BB CD 72 C5                     call    Byte_Col
+1239  C5BE 53                           ld      d, e
+1240  C5BF              .l_end:
+1241  C5BF 7A                           ld      a, d
+1242  C5C0 32 5D C6                     ld      (Span_L), a
+1243  C5C3 C1                           pop     bc
+1244  C5C4 AF                           xor     a                       ; Z: span found
+1245  C5C5 32 5E C6                     ld      (Span_L + 1), a
+1246  C5C8 32 60 C6                     ld      (Span_R + 1), a
+1247  C5CB C9                           ret
+1248  C5CC
+1249  C5CC              Byte_Span:
+1250  C5CC C5                           push    bc
+1251  C5CD 3A 5D C6                     ld      a, (Span_L)
+1252  C5D0 5F                           ld      e, a
+1253  C5D1 CD 6B C5                     call    Byte_At
+1254  C5D4 3A 5F C6                     ld      a, (Span_R)
+1255  C5D7 93                           sub     e
+1256  C5D8 3C                           inc     a
+1257  C5D9 47                           ld      b, a                    ; pixels, 0 = 256
+1258  C5DA 3A 56 C6                     ld      a, (Fill_Colour)
+1259  C5DD              .loop:
+1260  C5DD 77                           ld      (hl), a
+1261  C5DE 2C                           inc     l
+1262  C5DF 10 FC                        djnz    .loop
+1263  C5E1 C1                           pop     bc
+1264  C5E2 C9                           ret
+1265  C5E3
+1266  C5E3              ;  B = the fill colour, E = column, D = pixels left (0 = 256)
+1267  C5E3              Byte_Seeds:
+1268  C5E3 3A 5D C6                     ld      a, (Span_L)
+1269  C5E6 5F                           ld      e, a
+1270  C5E7 CD 6B C5                     call    Byte_At
+1271  C5EA 3A 5F C6                     ld      a, (Span_R)
+1272  C5ED 93                           sub     e
+1273  C5EE 3C                           inc     a
+1274  C5EF 57                           ld      d, a
+1275  C5F0 C5                           push    bc
+1276  C5F1 3A 56 C6                     ld      a, (Fill_Colour)
+1277  C5F4 47                           ld      b, a
+1278  C5F5              .edges:
+1279  C5F5 7E                           ld      a, (hl)                 ; skip the edge pixels
+1280  C5F6 B8                           cp      b
+1281  C5F7 20 07                        jr      nz, .run
+1282  C5F9 2C                           inc     l
+1283  C5FA 1C                           inc     e
+1284  C5FB 15                           dec     d
+1285  C5FC 20 F7                        jr      nz, .edges
+1286  C5FE C1                           pop     bc
+1287  C5FF C9                           ret
+1288  C600              .run:
+1289  C600 CD AC C3                     call    Seed_E                  ; the first of a free run
+1290  C603              .in_run:
+1291  C603 2C                           inc     l
+1292  C604 1C                           inc     e
+1293  C605 15                           dec     d
+1294  C606 28 06                        jr      z, .done
+1295  C608 7E                           ld      a, (hl)
+1296  C609 B8                           cp      b
+1297  C60A 20 F7                        jr      nz, .in_run
+1298  C60C 18 E7                        jr      .edges
+1299  C60E              .done:
+1300  C60E C1                           pop     bc
+1301  C60F C9                           ret
+1302  C610
+1303  C610              ;  ______________________________________________________________________
+1304  C610              ;
+1305  C610              ;  the modes NextBASIC knows: mode (IDE_MODE A), width, height, kind
+1306  C610              ;  (0: attributes, colour 0-7; 1: palette index, colour 0-255), the
+1307  C610              ;  driver (0: not supported yet), the 8K page to map on MMU3 during
+1308  C610              ;  the fill (0: none; $FF: the driver maps them, Layer 2)
+1309  C610              ;  (8 bytes a row, MODE_SIZE: Get_Mode finds the mode byte, then copies
+1310  C610              ;  the 7 after it into Width ... Mmu3_Page)
+1311  C610
+1312  C610              Modes:
+1313  C610 00                           db      $00
+1314  C611 00 01                        dw      256
+1315  C613 B0 00                        db      176, 0                  ; LAYER 0
+1316  C615 AA C2                        dw      Ula_Driver
+1317  C617 00                           db      0                       ; page for MMU3: none
+1318  C618              MODE_SIZE       equ     $ - Modes
+1319  C618 01                           db      $01
+1320  C619 80 00                        dw      128
+1321  C61B 60 01                        db      96, 1                   ; LAYER 1,0  lo-res
+1322  C61D 2A C5                        dw      Lores_Driver
+1323  C61F 0B                           db      11                      ; rows 48-95 in page 11
+1324  C620 05                           db      $05
+1325  C621 00 01                        dw      256
+1326  C623 C0 00                        db      192, 0                  ; LAYER 1,1  ula
+1327  C625 AA C2                        dw      Ula_Driver
+1328  C627 00                           db      0
+1329  C628 09                           db      $09
+1330  C629 00 02                        dw      512
+1331  C62B C0 00                        db      192, 0                  ; LAYER 1,2  hi-res
+1332  C62D D5 C3                        dw      Hires_Driver
+1333  C62F 0B                           db      11                      ; odd bytes in page 11
+1334  C630 0D                           db      $0D
+1335  C631 00 01                        dw      256
+1336  C633 C0 00                        db      192, 0                  ; LAYER 1,3  hi-colour
+1337  C635 B4 C2                        dw      Hicol_Driver
+1338  C637 0B                           db      11                      ; attributes in page 11
+1339  C638 02                           db      $02
+1340  C639 00 01                        dw      256
+1341  C63B C0 01                        db      192, 1                  ; LAYER 2
+1342  C63D 20 C5                        dw      L2_Driver
+1343  C63F FF                           db      $FF                     ; pages mapped by L2_Row
+1344  C640              MODES_N         equ     ($ - Modes) / MODE_SIZE
+1345  C640
+1346  C640              ;  the codes USR returns (Fail: HL into BC)
+1347  C640              ;  (the same names as the messages of paint-dot.asm: the code that
+1348  C640              ;  uses them, ld hl, Err_Range, is the same in the two files)
+1349  C640              Err_Usage       equ     1
+1350  C640              Err_Range       equ     2
+1351  C640              Err_Colour      equ     3
+1352  C640              Err_Mode        equ     4
+1353  C640              Err_Unsupported equ     5               ; every mode has a driver now
+1354  C640              Err_Break       equ     6
+1355  C640              Err_Number      equ     7               ; y or colour not 0-65535
+1356  C640
+1357  C640
+1358  C640              Code_End:
+1359  C640
+1360  C640              ;  ______________________________________________________________________
+1361  C640              ;
+1362  C640              ;  transient area: not saved in the file
+1363  C640              ;  (SAVEBIN stops at Code_End: these start with whatever is in memory,
+1364  C640              ;  and are written before they are read.  The queue takes all that is
+1365  C640              ;  left up to AREA_TOP: SEEDS_N seeds of 3 bytes)
+1366  C640
+1367  C640              Saved_SP        equ     Code_End
+1368  C640              Saved_IX        equ     Saved_SP + 2
+1369  C640              Arg_X           equ     Saved_IX + 2    ; the arguments as given
+1370  C640              Arg_Y           equ     Arg_X + 2
+1371  C640              Arg_Colour      equ     Arg_Y + 2
+1372  C640              Has_Colour      equ     Arg_Colour + 2  ; 1 if the colour was given
+1373  C640              Mode            equ     Has_Colour + 1  ; IDE_MODE A
+1374  C640              Width           equ     Mode + 1        ; of the mode, from Modes
+1375  C640              Height          equ     Width + 2
+1376  C640              Kind            equ     Height + 1
+1377  C640              Driver          equ     Kind + 1        ; the mode's routines, or 0
+1378  C640              Mmu3_Page       equ     Driver + 2      ; page for $6000-$7FFF, or 0
+1379  C640              Saved_MMU3      equ     Mmu3_Page + 1   ; NextReg $53 before the fill
+1380  C640              L2_Base         equ     Saved_MMU3 + 1  ; Layer 2: its first 8K page
+1381  C640              Cur_Page        equ     L2_Base + 1     ; Layer 2: the page on MMU3
+1382  C640              Fill_Colour     equ     Cur_Page + 1    ; attribute byte, or palette index
+1383  C640              Col             equ     Fill_Colour + 1 ; start pixel, screen column
+1384  C640              Row             equ     Col + 2         ; start pixel, screen row from top
+1385  C640              Max_Row         equ     Row + 1         ; Height - 1
+1386  C640              Max_Col         equ     Max_Row + 1     ; Width - 1, low byte
+1387  C640              Row_L           equ     Max_Col + 1     ; a byte a pixel: L of column 0
+1388  C640              Span_L          equ     Row_L + 1       ; the span on the current row
+1389  C640              Span_R          equ     Span_L + 2
+1390  C640              Run             equ     Span_R + 2      ; Seeds: inside a free run
+1391  C640              Seed_Head       equ     Run + 1         ; the queue: next seed out,
+1392  C640              Seed_Tail       equ     Seed_Head + 2   ; next free place,
+1393  C640              Seed_Count      equ     Seed_Tail + 2   ; seeds in it
+1394  C640              Entry           equ     Seed_Count + 2  ; offset / 2: bit 0 colour given,
+1395  C640                                                      ; bit 1 the result is the pixels
+1396  C640              Pixel_Count     equ     Start + 8       ; in the code: fixed offsets
+1397  C640              Last_Code       equ     Start + 11
+1398  C640              Seed_Base       equ     Entry + 1       ; the queue, 3 bytes a seed
+1399  C640              SEEDS_N         equ     (AREA_TOP - Seed_Base) / 3
+1400  C640              Seed_End        equ     Seed_Base + 3 * SEEDS_N
+1401  C640              Area_End        equ     Seed_End
+1402  C640
+1403  C640              ;  the ASSERTs stop the build if a rule the code relies on is broken
+1404  C640              Code_Size       equ     Code_End - Start
+1405  C640                              DISPLAY ".paint: code ", /D, Code_Size, " bytes"
+1406  C640                              DISPLAY ".paint: room for ", /D, SEEDS_N, " seeds"
+1407  C640                              ASSERT  SEEDS_N >= 2048         ; no fewer than the Forth
+1408  C640                              ; Get_Mode's ldir
+1409  C640                              ASSERT  Mmu3_Page + 1 - Width == MODE_SIZE - 1
+1410  C640                              ASSERT  DRIVER_N == 5           ; the ..._Driver tables
+1411  C640
+1412  C640                              SAVEBIN "output/paint.bin", Start, Code_End - Start
+1413  C640
+# file closed: source/paint-usr.asm

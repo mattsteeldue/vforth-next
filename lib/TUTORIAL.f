@@ -129,8 +129,9 @@ CREATE TUT-TABLE
     H" tutorial/072-real-time-clock.f" ,
     H" tutorial/073-rom-and-nextzxos-calls.f" ,
     H" tutorial/074-coming-from-basic.f" ,
+    H" tutorial/075-web-requests.f" ,
 
-74 CONSTANT TUT-MAX
+75 CONSTANT TUT-MAX
 
 
 \ ---------------------------------------------------------------------------

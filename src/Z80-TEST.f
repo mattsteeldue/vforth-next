@@ -151,6 +151,7 @@ CODE Z80-TESTER
     MUL                      \ Next extension
     NEG
     NEXTREGA   r  P,         \ Next extension
+    NEXTREGA<  r  P,         \ Next extension
     NEXTREG    r  P,  n  N,  \ Next extension
     NOP
     ORA       (HL)|

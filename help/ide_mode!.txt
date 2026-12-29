@@ -1,0 +1,11 @@
+    IDE_MODE!  n --
+
+Selects the display mode through the NextZXOS call IDE_MODE. The
+high byte of n is the layer, the low byte the sub-mode: $0000 Layer
+0, $0100 Layer 1,0, $0101 Layer 1,1, $0102 Layer 1,2, $0103 Layer
+1,3, $0200 Layer 2. Then sends the output back to the screen.
+Normally use LAYER0, LAYER10, LAYER12 ... which call it.
+
+See IDE_MODE@, LAYERS.
+
+Available after NEEDS IDE_MODE!

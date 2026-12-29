@@ -141,9 +141,11 @@ NEEDS ms
 \   In LAYER10/LAYER2: a pixel matching the current ATTRIB is a
 \   boundary (same-color stop).
 \
-\ The pending spans are kept in an 8K page of their own, not on the
-\ return stack, so large areas are safe.  A pathological shape (a
-\ fine comb) can exhaust the 2048 slots: part of it is left unfilled.
+\ The pending spans wait in a queue, in an 8K page of their own, not on
+\ the return stack, so large areas are safe.  First in, first out: the
+\ fill advances as a front, and even a dither over the whole screen
+\ needs 255 of the 2048 slots.  Were they ever to run out, part of the
+\ area would be left unfilled.
 \
 \ Since the boundary is "same colour as ATTRIB", in LAYER10/LAYER2 the
 \ fill colour MUST be the outline colour: fill with a different colour

@@ -62,6 +62,9 @@ NEEDS [']
 \ the conventional AFX sample area (tutorial/afx/zxgames.f uses
 \ 4402-4495), so they are safe to overwrite.
 \
+\ The effects come from games of other authors: they are not covered by
+\ the license of vForth, see tutorial/afx/README.txt.
+\
 \ Why six?  vForth keeps exactly six block BUFFERs in RAM, and the player
 \ reads effect data straight out of them -- see the caveat in section 7.
 

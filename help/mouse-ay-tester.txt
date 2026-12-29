@@ -1,0 +1,8 @@
+    MOUSE-AY-TESTER  --
+
+Plays notes with the mouse: hold the left button and move left and
+right for the pitch, up and down for the noise. [BREAK] ends.
+
+See MOUSE, AY.
+
+Available after NEEDS MOUSE-AY-TESTER

@@ -1,0 +1,11 @@
+    FP-INTERFACE  --
+
+Gives access to the floating-point calculator of the ROM.
+  >W   d --  move a floating-point number to its stack
+  W>   -- d  move it back
+  FOP  n --  run the calculator operation n
+Here d is a number of the FLOATING format, in two cells.
+Used by FLOATING and FIXED88. FP-INTERFACE is a MARKER: executing
+it removes the module.
+
+Available after NEEDS FP-INTERFACE

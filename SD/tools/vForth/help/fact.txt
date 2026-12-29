@@ -1,0 +1,7 @@
+    FACT  n -- d
+
+Factorial of n, as a double number: n from 0 to 12.
+
+    10 FACT D.      prints 3628800
+
+Available after NEEDS FACT

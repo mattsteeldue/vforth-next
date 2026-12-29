@@ -1,0 +1,14 @@
+    HTTP-SAVE  a n -- r
+
+Writes the body received by HTTP-GET or HTTP-POST to the file named by the
+string a n. A file with that name is replaced. r is
+  0   done
+  1   the file cannot be created
+  2   not all was written: is the card full?
+  3   there is nothing to save, the file is not touched
+Look at the status first, or the page of a 404 is saved too; and at
+HTTP-END @, which is not 0 if the answer is not whole.
+The answer stays in memory: HTTP-MAX @ pages of 8K are the longest file.
+
+See HTTP-GET, HTTP-READ, HTTP-FREE.
+Available after NEEDS HTTP

@@ -1465,6 +1465,11 @@ Tot_Out:
 ;  writing, what is written so far
 ;  (the size is the sum of RECLEN over the sectors of the name: the
 ;  order of the records does not matter for a sum)
+;  On a file with a lost record this is more than can be read, since
+;  Input and Set_Ptr stop at the hole.  Kept so on purpose (author,
+;  2026-12-24): at the end of the file, RETURN # less than DIM # is the
+;  only sign of the damage a program gets.  A lost LAST record does not
+;  show: nothing after it is left to be counted
 Get_Size:
                 call    Chan
                 ld      a, E_HANDLE

@@ -1,0 +1,15 @@
+    ESP  --
+
+Terminal on the ESP8266 WiFi chip: type AT commands, in capital
+letters, and see the replies. [BREAK] leaves.
+From the prompt instead, after a first  ESP-INIT .  (0 is ready):
+  ESP" AT+GMR"  send one command and show the reply
+  ESP-REPLY     show what else arrived, for slow replies
+  ESP-CMD       a n --  send the command a n, from a program
+The CPU is left at 28 MHz. The chip must already know its WiFi
+network:  ESP" AT+CWJAP?"  tells which one.
+NO-ESP removes the module.
+
+See ESP-INIT, ESP-ASK, ESP-LINE.
+
+Available after NEEDS ESP

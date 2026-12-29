@@ -1,0 +1,12 @@
+    PERSISTENCE  -- n
+
+Saves the whole session, words and data, in the blocks file and brings
+it back later. n is the first block used: 32000, or 32200 in the
+dot-command. Load it first, just after a COLD start.
+  SAVE-SYSTEM     save now; from then on BYE saves too
+  RESTORE-SYSTEM  bring back the saved session, if there is one;
+                  if not, the module removes itself
+  NO-PERSISTENCE  forget the saved session
+  CLEAR-BLOCKS    erase the blocks it used
+
+Available after NEEDS PERSISTENCE

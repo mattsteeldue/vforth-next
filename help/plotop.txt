@@ -1,0 +1,12 @@
+    PLOTOP  b1 b2 -- b3
+
+DEFERred word: how PLOT combines the pixel pattern b1 with the
+screen byte b2 in the modes that hold 8 pixels in a byte.
+The default is L0-SET, an OR, which sets the pixel.
+
+    ' L0-XOR IS PLOTOP     PLOT now inverts the pixel
+    ' L0-SET IS PLOTOP     back to normal
+
+See PLOT, XPLOTOP, IS.
+
+Available after NEEDS GRAPHICS or NEEDS PLOTOP

@@ -32,6 +32,7 @@ file inside a ZX Microdrive cartridge image, a @{b}.MDR@{ub} file, as
  @{" Nothing is on the SD card until .mdv eject " LINK EJECT}
  @{" The .mdv dot-command " LINK MDV}
  @{" The demo " LINK DEMO}
+ @{" The phone book " LINK PHONEBOOK}
  @{" From vForth " LINK VFORTH}
  @{" Errors " LINK ERRORS}
  @{" Source and license " LINK SOURCE}
@@ -75,6 +76,8 @@ and to read it back:
     @{b}20 INPUT #4; LINE a$: PRINT a$: GO TO 20@{ub}
 
 which ends with "End of file", as on the Interface 1.
+@{b}INKEY$ #4@{ub} reads one character at a time, and @{b}NEXT #4@{ub} one byte: past the
+end they too stop with "End of file", not with an empty string.
 
 Use @{b}INPUT #n; LINE a$@{ub}, not @{b}INPUT #n;a$@{ub}: without LINE NextBASIC, as the 48K ROM
 did, reads the line as a string expression, and plain text gives "Nonsense in
@@ -129,6 +132,11 @@ opens "notes" for update, that is read-write (it is created empty if missing):
 file is never shortened. @{b}RETURN #@{ub} and @{b}DIM #@{ub} work on files opened for reading
 too, @{b}GO TO #@{ub} as well.
 
+If a sector of the file is lost, reading stops there with "End of file", while
+@{b}DIM #@{ub} still counts all that is left. So, at the end of a file, @{b}RETURN #@{ub}
+less than @{b}DIM #@{ub} means that a part is missing. (If it is the last sector that
+is lost, the two are equal: that does not show.)
+
 A file open for update cannot be opened again, either for reading or for
 update ("File in use"), and a file open for reading cannot be opened for
 update.
@@ -173,7 +181,7 @@ The @{b}.mdr@{ub} dot-command lists the catalogue of a cartridge.
 
 @-------------------------------------------------------------------------------
 @node DEMO
-@next VFORTH
+@next PHONEBOOK
 @prev MDV
 @toc MAIN
 @{r}mdr.drv
@@ -198,9 +206,38 @@ status, and ends with @{b}.mdv discard@{ub}: the cartridge on the SD card is lef
 was. Change the last line to @{b}.mdv eject@{ub} to keep the new file.
 
 @-------------------------------------------------------------------------------
+@node PHONEBOOK
+@next VFORTH
+@prev DEMO
+@toc MAIN
+@{r}mdr.drv
+@{c}@{h1}The phone book
+
+@{b}phonebook.bas@{ub} keeps a phone book in one file of the cartridge, opened for
+@{" update " LINK UPDATE}: it inserts, updates, deletes, selects and lists records, each read
+and rewritten in place, which the Interface 1 could not do.
+
+    @{b}.install /nextzxos/mdr.drv@{ub}
+    @{b}.mdv insert M1.MDR@{ub}
+    @{b}LOAD "phonebook.bas": RUN@{ub}
+
+The file "phonebook" is created empty the first time. After @{i}Q@{ui}, @{b}.mdv eject@{ub}
+keeps the records on the SD card, @{b}.mdv discard@{ub} drops them. The program works
+in LAYER 1,2 with characters 6 pixels wide, 85 columns, so that a record fits
+on one line.
+
+How: the file is a row of records of 80 bytes, 79 characters and the CR that
+@{b}PRINT #@{ub} puts after them. Record i starts at byte (i-1)*80, so
+@{b}GO TO #5,(i-1)*80@{ub} gets there at once, @{b}INPUT #5; LINE@{ub} reads it and
+@{b}PRINT #5@{ub} overwrites it. A file is never shortened, so delete marks the first
+character with "*" and insert reuses the first deleted record. The listing
+explains the rest, in the notes from line 9100 (phonebook.txt is the same
+program as text).
+
+@-------------------------------------------------------------------------------
 @node VFORTH
 @next ERRORS
-@prev DEMO
+@prev PHONEBOOK
 @toc MAIN
 @{r}mdr.drv
 @{c}@{h1}From vForth
@@ -305,6 +342,7 @@ restriction, as stated in LICENSE.txt in C:/docs/mdr-drv.
  @{" Memory used " LINK INSTALL}
  @{" OPEN # " LINK USE}
  @{" OPEN# (vForth) " LINK VFORTH}
+ @{" Phone book " LINK PHONEBOOK}
  @{" PRINT # " LINK USE}
  @{" RETURN # " LINK UPDATE}
  @{" Source " LINK SOURCE}

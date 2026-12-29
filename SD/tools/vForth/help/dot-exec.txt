@@ -1,0 +1,20 @@
+    DOT-EXEC  a n -- ior
+
+Runs the NextZXOS dot-command a n, written WITHOUT its dot, and comes
+back to vForth. ior is
+  0        OK
+  1-31     an error of esxDOS (5 "No such file or dir", 22 "No such
+           command")
+  255      the dot-command gave a message of its own
+  256 + n  it stopped with BASIC's report n (276 "K Invalid colour",
+           260 "4 Out of memory", also when the text does not fit)
+  -2       in .vforth, where no dot-command can run
+After 1-255 DOT-ERROR gives the message.
+Example:  S" mdv insert /X.MDR" DOT-EXEC .
+A plain name is looked for in c:/dot; "./my.dot" is a file of the
+current directory. ":" ends the text: give paths without the drive.
+Unlike BASIC-EXEC it can run .install, .mem, .ls and the others that
+call NextZXOS. Not one that starts another program: vForth is lost.
+
+See DOT", DOT-ERROR, BASIC-EXEC.
+Available after NEEDS DOT-EXEC

@@ -1,0 +1,12 @@
+    LOAD2SCR  n --
+
+Loads the first 1024 bytes of the file whose name is in PAD into
+Screen n, whose content is lost. FLUSH writes the change to the
+blocks file.
+
+    PAD" demo/name.f" 895 LOAD2SCR
+
+The file is copied as it is: its line ends do not become lines of 64
+characters.
+
+Available after NEEDS LOAD2SCR

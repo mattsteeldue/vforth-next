@@ -1,0 +1,7 @@
+    HTTP-LENGTH  -- d
+
+The length in bytes of the body received by HTTP-GET, a double number: it
+can be longer than 64K. 0 after a failure or HTTP-FREE.
+
+See HTTP-GET, HTTP-READ.
+Available after NEEDS HTTP

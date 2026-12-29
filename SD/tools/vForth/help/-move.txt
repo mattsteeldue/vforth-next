@@ -1,0 +1,8 @@
+    -MOVE  a n --
+
+Copies the 64 characters at a over line n of the current Screen and
+marks it for writing.
+
+See LINE, EDITOR.
+
+Available after NEEDS -MOVE

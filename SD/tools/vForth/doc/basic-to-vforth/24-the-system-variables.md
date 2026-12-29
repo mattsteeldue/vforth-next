@@ -158,6 +158,19 @@ CAPS .CAPS                      \ => CAPS LOCK off
 `XOR` switches bit 3 and leaves the others alone. The two lines of the
 test assume that CAPS LOCK starts off.
 
+Fetch, `XOR` and store make a pattern common enough that vForth has a
+word for it: `TOGGLE ( a n -- )` flips the bits of `n` in the byte at
+`a`, one byte only, as `POKE` does.
+
+```forth
+: CAPS  ( -- )  23658 8 TOGGLE ;
+CAPS .CAPS                      \ => CAPS LOCK on
+CAPS .CAPS                      \ => CAPS LOCK off
+```
+
+`TOGGLE` comes from fig-Forth and is not in the ANS or 2012 standard:
+the `XOR` version is the one to keep for code meant to run elsewhere.
+
 **Where is the cursor?** S POSN holds 33 minus the column and 24 minus
 the line of the next character printed on Layer 0.
 

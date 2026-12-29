@@ -1,0 +1,10 @@
+    REMOUNT  --
+
+Lets you change the SD card. Closes the blocks file, unmounts the
+drives and asks to swap the card and press Y; then mounts again and
+reopens the blocks file. FLUSH first: changes not yet written
+would be lost.
+If some file is still open it says so: close it with F_CLOSE and
+retry.
+
+Available after NEEDS REMOUNT

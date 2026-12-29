@@ -1,0 +1,12 @@
+    TCP-OPEN  a n port -- r
+
+Opens a connection through the WiFi chip to the host a n, a name or an
+address such as 192.168.1.5, on the given port. r is
+  0   connected
+  1   refused, or no such host
+  2   failed
+  3   no answer in ten seconds, or BREAK
+Give ESP-INIT once before. Only one connection at a time.
+
+See TCP-SEND, TCP-RECV, TCP-CLOSE, ESP-INIT.
+Available after NEEDS TCP

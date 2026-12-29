@@ -10,5 +10,5 @@
 
 \ --- the translation
 
-\ 16-graphics.md:246
+\ 16-graphics.md:266
 1500 50 / .  1500 -50 / .       \ => 30 -30

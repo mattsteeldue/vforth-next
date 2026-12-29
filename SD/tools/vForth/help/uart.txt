@@ -1,0 +1,14 @@
+    UART  --
+
+Library to talk to the two serial ports of the Next, the ESP8266 WiFi
+chip and the Raspberry Pi Zero. Normally loaded by ESP and RPI0,
+which also select the port: RPI0-SELECT or ESP-SELECT.
+  UART-TX-BYTE  UART-SEND-TEXT  UART-SEND-CR  UART-SEND-EOL
+  UART-RX-BYTE  UART-RX-BURST   UART-RX-TIMEOUT  UART-FLUSH
+  ?UART-BYTE-READY  ?UART-BUFFER-EMPTY  ?UART-OVERFLOW
+  UART-SET-BAUDRATE  UART-WAIT-STR  UART-WAIT-CR-LF
+  TERM  terminal on the selected port, [BREAK] to leave
+UART-RX-TIMEOUT and the timeouts are set in UART-SYS.
+NO-UART removes the module.
+
+Available after NEEDS UART

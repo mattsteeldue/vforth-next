@@ -1,0 +1,16 @@
+    BASIC"  --
+
+Runs the text up to the next " as a NextBASIC line, and stays in
+vForth. At the prompt or inside a definition. Examples:
+    BASIC" PAPER 2: PRINT 6*7"
+    BASIC" .mdv insert GAMES.MDR"
+    : TODAY  BASIC" .date" ;
+If the line fails, BASIC" stops with an error message:
+    K? NextBASIC report.           the letter, or number, of the report
+    Dot-command error.
+    No dot-commands in .vforth.    they run only from the other vForth
+To go on after an error, or for a text that holds a ", use
+BASIC-EXEC, which returns a code. See there what not to run.
+
+See BASIC-EXEC, DOT", BASIC.
+Available after NEEDS BASIC-EXEC

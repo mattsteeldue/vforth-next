@@ -1,0 +1,6 @@
+    PAUSEOFF  --
+
+Clears the screen and switches off the automatic pause that stops
+a long output at every full screen. For Layers 1 and 2.
+
+Available after NEEDS PAUSEOFF

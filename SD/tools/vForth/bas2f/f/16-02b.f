@@ -13,7 +13,7 @@ NEEDS GRAPHICS
 
 \ --- words defined earlier in the guide
 
-\ 16-graphics.md:292
+\ 16-graphics.md:312
 NEEDS VALUE
 NEEDS TO
 NEEDS +TO
@@ -25,7 +25,7 @@ NEEDS +TO
 
 \ --- the translation
 
-\ 16-graphics.md:311
+\ 16-graphics.md:331
 \ no-test in the guide: it waits for keys, never ends or
 \ needs hardware the emulator lacks
 : TWIN  ( u -- )                \ the point at u and its mirror at -u

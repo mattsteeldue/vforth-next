@@ -1,0 +1,13 @@
+    HEAP  n -- ha
+
+Reserves n bytes in the Heap, the 64K of the 8K pages 32 to 39, and
+leaves the heap-pointer ha. It is not an address: FAR turns it into
+one, and maps the page in MMU7.
+Error 12 when n is over 7933 bytes or the Heap is full.
+
+    100 HEAP CONSTANT HA
+    HA FAR 100 ERASE
+
+See FAR, HP@, POINTER, H", S", HEAP-INIT, HEAP-DONE.
+
+Available after NEEDS HEAP

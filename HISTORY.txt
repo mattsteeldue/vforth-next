@@ -1021,3 +1021,28 @@ Two more dot-commands in C:/dot: .paint x,y[,colour], the flood fill that
 NextBASIC does not have, in every screen mode of the Next; .fedora, a demo
 of the graphics of the Next made with ZAP inside .vforth.
 Manual: section 2.7 rewritten, new section "Streams and channels".
+
+
+\ build 20261229
+Core unchanged apart from the build date.
+NEEDS HTTP (with ESP and TCP): fetch a page or a file from a web server, save
+it, and send data to it, through the WiFi chip of the Next, in both variants.
+Only http, not https. demo/http-get.f, tutorial 075, test/HTTP-TESTS.f.
+NEEDS BASIC-EXEC and NEEDS DOT-EXEC: run a line of NextBASIC, or a
+dot-command, without leaving vForth: BASIC" PAPER 2" and DOT" ls /tools".
+DOT-EXEC is for the non-dot version only. Error messages #68 to #71.
+.term0, the terminal on the Raspberry Pi Zero, renewed: it now shows the keys
+typed in the shell of Alpine Linux (Alpine Next), as any escape sequence ends
+where it should and not only colours and line erasing; [BREAK] quits to BASIC
+without "L BREAK into program". Source demo/term0.dot.f. The same cure for
+escape sequences is in lib/UART.f.
+PAINT: the seeds are kept in a queue instead of a stack, so patterns such as a
+fine dither are filled to the end; and it works after NEEDS GRAPHICS too.
+.mdv and .mdr updated.
+tutorial/afx is included at last: the sound effects that tutorial 055 loads
+(many come from games of other authors, see the README.txt there).
+For the PC, in util: http-test-server.py and tcp-test-server.py, the other end
+of test/HTTP-FILE.f and test/TCP-BIG.f; chomp-maze.py, to check and draw the
+mazes of chomp-chomp. The source of .paint is in project/dot_PAINT.
+Manual: new sections 3.5.4 "BASIC lines and dot-commands" and 3.17 "WiFi and
+the Internet"; the list of the tutorials now goes up to 075.

@@ -1,0 +1,9 @@
+    DISPLAY  n --
+
+Types the first n characters of PAD, on a line of their own.
+Counterpart of ASK, which leaves its answer in PAD and n on the
+stack.
+
+See ASK, .PAD.
+
+Available after NEEDS DISPLAY

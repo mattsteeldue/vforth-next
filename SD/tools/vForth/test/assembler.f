@@ -196,10 +196,10 @@ CODE Z80-TESTER
     SET          n| (IY+ d )|
     SET          n|        r|
 \   SET          n|        r|  (IY+ d )|    
-    SL1       (HL)|
-    SL1   (IY+ d )|
-    SL1          r|
-\   SL1          r| (IY+ d )|               
+    SLL       (HL)|
+    SLL   (IY+ d )|
+    SLL          r|
+\   SLL          r| (IY+ d )|               
     SLA       (HL)|
     SLA   (IY+ d )|
     SLA          r|
@@ -247,6 +247,7 @@ CODE Z80Next-TESTER
     MIRRORA                                  
     MUL                                      
     NEXTREGA   r  P,                         
+    NEXTREGA<  r  P,                         
     NEXTREG    r  P,  n  N,                  
     OUTINB                                   
     PIXELAD                                  
@@ -257,5 +258,5 @@ CODE Z80Next-TESTER
     TESTN        n   N,                      
 C;  
 
-T{ ' Z80Next-TESTER >BODY HERE OVER - CHECKSUM DUP . -> 00D2 }T
+T{ ' Z80Next-TESTER >BODY HERE OVER - CHECKSUM DUP . -> 00CA }T
 

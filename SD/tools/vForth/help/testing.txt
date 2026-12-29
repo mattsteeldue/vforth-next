@@ -1,0 +1,11 @@
+    TESTING  --
+
+Used in the form  TESTING text
+Prints the rest of the line, as a title in a file of tests.
+NEEDS TESTING loads the test harness of John Hayes:
+    T{ 1 2 + -> 3 }T
+prints the line and an error message if the results differ,
+nothing if they are equal.
+Loading it leaves BASE in HEX: say DECIMAL for decimal tests.
+
+Available after NEEDS TESTING

@@ -1,0 +1,10 @@
+    LOCATE  --
+
+Used in the form  LOCATE cccc
+Searches Screens 1 to 1000 for  : cccc  and lists the Screen that
+defines the word. Only colon-definitions are found, and only in the
+blocks file, not in inc/ and lib/. [BREAK] stops the search.
+
+See BSEARCH, GREP.
+
+Available after NEEDS LOCATE

@@ -1,0 +1,12 @@
+    BSEARCH  n1 n2 --
+
+Used in the form  n1 n2 BSEARCH cccc
+Searches Screens n1 to n2 for the word cccc, between spaces, and
+prints Screen, line and column of each place with the line itself.
+[BREAK] stops the search.
+
+    12 98 BSEARCH DUP
+
+See LOCATE, GREP.
+
+Available after NEEDS BSEARCH

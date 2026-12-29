@@ -1,6 +1,10 @@
     HELP  --
 
-Used in the form   HELP cccc  
-prints help page for cccc definition.
+Used in the form  HELP cccc
+Shows help/cccc.txt, the page about the word cccc. The characters
+that a file name cannot hold are mapped as NEEDS does.
+[BREAK] stops the listing. An unknown name gives message 43.
+
+See VIEW.
 
 Available after NEEDS HELP

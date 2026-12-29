@@ -1,0 +1,21 @@
+    BASIC-EXEC  a n -- ior
+
+Runs the text a n as a NextBASIC line without a number; statements
+are separated by ":". Afterwards you are still in vForth. ior is
+  0      OK
+  1-9    BASIC's reports 1 to 9 (6 "Number too big"); 10-27 are A to R
+         (20 "K Invalid colour"), 29-43 are a to o, others have no letter
+  12     also a syntax error
+  255    a dot-command failed; its own message is lost
+  -1     NextZXOS is older than 2.01
+  -2     a dot-command in .vforth, where it cannot run
+Example:  S" PAPER 2: PRINT 6*7" BASIC-EXEC .
+Never run NEW, CLEAR, RUN, GO TO, LOAD of a program: vForth is lost.
+Nor .install .mem .ls .mdr: a dot-command that calls NextZXOS while
+BASIC-EXEC does resets the machine: for these there is DOT-EXEC.
+In .mdv insert /X.MDR give no drive: ":" ends the statement.
+In .vforth the first error closes all open files, an INCLUDE too; and
+do not CD in a line that may fail: it can end in BASIC.
+
+See BASIC", DOT-EXEC, OPEN#, BASIC.
+Available after NEEDS BASIC-EXEC

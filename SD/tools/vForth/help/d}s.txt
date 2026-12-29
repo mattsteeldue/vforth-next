@@ -1,0 +1,10 @@
+    D>S  d -- n
+
+Converts a double number to a single one, by dropping its high cell.
+Use it only for d from 0 to 32767: a negative d comes out with the
+sign changed ( -300. D>S  leaves 300 ). DROP does the same work and
+is right for negative numbers too.
+
+See S>D.
+
+Available after NEEDS D>S

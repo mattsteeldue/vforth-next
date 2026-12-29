@@ -1,0 +1,7 @@
+    ATTRIB-MASK  b1 -- b2
+
+Keeps of the colour b1 only the bits that the current display mode
+uses: the low three (0-7) in Layers 0, 1,1, 1,2 and 1,3, all of
+them in Layers 1,0 and 2.
+
+Available after NEEDS ATTRIB-MASK

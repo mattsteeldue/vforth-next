@@ -1,0 +1,11 @@
+    ESP-LINE  ms -- a n 1 | 0
+
+Reads one line sent by the WiFi chip, without its CR LF. a n is the text,
+n = 0 for an empty line; the ESP sends many. A lone 0 means that the line
+did not end within ms milliseconds of silence, or that BREAK was pressed.
+The text is good until the next line is read. Of a line longer than 80
+characters only the first 80 are kept.
+
+See ESP-ASK, ESP-INIT.
+Available after NEEDS ESP
+

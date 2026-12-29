@@ -1,6 +1,6 @@
 \ z80n-asm.f
 \
-\ v-Forth 1.8 - NextZXOS version - build 2026-10-28
+\ v-Forth 1.8 - NextZXOS version - build 2026-12-24
 \ MIT License (c) 1990-2026 Matteo Vitturi     
 \
 \ CR
@@ -54,7 +54,7 @@
 \ 
 \ Z80N extensions are all ED-prefixed, so I followed the same path
 \ introducing some new COMMAER to enforce a better syntax check.
-\    P,         also used by NEXTREG and NEXTREGA 
+\    P,         also used by NEXTREG, NEXTREGA and NEXTREGA<
 \    LH,        used by PUSHN that strangely needs hi-lo bytes swapped
 
 NEEDS INVERT        \   : INVERT -1 XOR ;
@@ -588,6 +588,15 @@ TOOLS-ASM
 00 0100 00 T!
 35 92 2 EDFAMILY,           NEXTREGA NEXTREGA<
 \  NEXTREGA reg P,  NEXTREGA< reg P,
+\  NEXTREGA< is  nextreg a,reg : it reads the register into A and leaves
+\  the flags alone (real Next, 2026-12-23).  Only core 3.03.03 or later:
+\  an older core skips ED C7 and then runs the reg byte as an op-code.
+\  CSpect and MAME do not know it either (2026-12-23).  There, and on the
+\  older cores, a register is read through the ports, BC loaded first:
+\      ld bc,$243B   ld a,reg   out (c),a     ; select the register
+\      inc b         in a,(c)                 ; BC = $253B, read it
+\  BC is Forth's IP: save it (exx).  And no interrupt may come between the
+\  two halves (di / ei).  REG@ does all this: in Forth just use  reg REG@
 00 4000 00 8A EDPI          PUSHN
 \   PUSHN nn LH,
 00 0800 00 27 EDPI          TESTN

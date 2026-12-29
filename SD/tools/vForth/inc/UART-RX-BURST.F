@@ -8,15 +8,17 @@ NEEDS UART-SYS
 \
 \ Accept from I/O up to  n1  bytes and store them at address  a.
 \ This definitions returns  n2  as the actual number of bytes received.
-\ At 115.200 Bauds bit duration is 8.68  microseconds, then
-\ a 512 bytes-buffer would fill in about 4.4 ms.
-\ A 512 bytes burst-read takes 127 T per byte (total 65024 T),
-\ plus enter-exit time that at 28 MHz is ABOUT 2.4 ms
-\ so we keep draining the buffer faster than it fills up.
-\ Byte reading is slowed down to wait for slow transmissions
-\ to 20 microseconds of granularity checks.
-\ Timeout for the first byte is 200 ms : DE=10000
-\ Timeout for the subsequent bytes 20 ms ==  1000.
+\ Timings recounted on 2026-12-28, at 28 MHz with no wait states.
+\ At 115200 baud a bit lasts 8.68 us and a byte is 10 bits (start, 8 data,
+\ stop): one byte every 86.8 us, 44.4 ms to fill the 512 bytes buffer.
+\ Reading a byte already there takes 145 T, 5.2 us, of which 18 T are the
+\ border colour: 512 of them take 74240 T, 2.65 ms, so we drain the
+\ buffer about 17 times faster than it fills up.
+\ When no byte is there, the djnz delay slows the loop down to one check
+\ every 566 T, 20.2 us: this is the unit of both timeouts, about 50 units
+\ per ms. The defaults are in lib/UART-SYS.f. At a lower CPU speed they
+\ last longer in proportion.
+\ Interrupts are off from start to end, the waiting included.
 \
 CODE UART-RX-BURST ( a n1 -- n2 )
 HEX
@@ -69,7 +71,7 @@ HEX
      UART-TX-PORT ,
     ED C, 78 C,     \ in(c)   a'|                   \ bit 0 bc is 133Bh   \ 12
     1F C,           \ rra                           \ non-zero when ready \  4
-    30 C, DB C,     \ jrf    nc'|  2 PICK BACK,     \ back to a1          \ 12  
+    30 C, DB C,     \ jrf    nc'|  2 PICK BACK,     \ back to a1          \  7  
                     \ 
     3E C, 06 C,     \ ldn     A'|   6 N,                                  \  7
     D3 C, FE C,     \ outa    $FE P,                                      \ 11
@@ -91,8 +93,9 @@ HEX
                     \ 
     ED C, 5B C,     \ ldx()   de|    UART-2ND-TIMEOUT   AA,               \ 20
      UART-2ND-TIMEOUT ,
-    20 C, E1 C,     \ jrf    nz'|  1 PICK BACK,     \ back to a4          \ 10
-                    \                                            \ total   218 
+    20 C, E1 C,     \ jrf    nz'|  1 PICK BACK,     \ back to a4          \ 12
+                    \ total 219 T from decx to here, when a byte turns up
+                    \ after a delay; from a4 to here, no delay, 145 T
                     \   HERE DISP,    \ holdplace a5 resolved here   
                     \        DROP     \ discard   a4 already used just above
                     \   HERE DISP,    \ holdplace a3 resolved here   

@@ -1,0 +1,7 @@
+    TCP-CLOSE  --
+
+Closes the connection made by TCP-OPEN. It does nothing if the server has
+already closed it. Bytes not yet read are lost.
+
+See TCP-OPEN, TCP-RECV.
+Available after NEEDS TCP

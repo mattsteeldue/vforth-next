@@ -1,0 +1,10 @@
+    THIS  -- a n
+
+Leaves address and length of the rest of the current input line and
+skips it, so that the line is taken as text and not interpreted.
+It works at the prompt, in a Screen and in an included file.
+ASK uses it to pick up its command.
+
+See ASK, PARSE.
+
+Available after NEEDS THIS

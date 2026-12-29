@@ -1,0 +1,16 @@
+    ESP-ASK  a n ms -- r
+
+Sends the AT command a n to the WiFi chip, adding CR LF, and waits for
+its outcome. The other lines of the reply are not kept. r is
+  0   OK
+  1   ERROR
+  2   FAIL
+  3   no answer: ms milliseconds of silence, or BREAK
+Give ESP-INIT first. Example, in a definition:
+    : JOINED?  S" AT+CWJAP?" 2000 ESP-ASK 0= ;
+To see the whole reply use ESP" AT+CWJAP?" at the prompt; to read it line
+by line, UART-SEND-TEXT, UART-SEND-EOL and then ESP-LINE.
+
+See ESP-INIT, ESP-LINE.
+Available after NEEDS ESP
+

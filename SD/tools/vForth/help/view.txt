@@ -1,0 +1,11 @@
+    VIEW  --
+
+Used in the form  VIEW filename
+Shows a text file on the screen, in characters 6 pixels wide.
+[BREAK] stops the listing. If the file does not exist, message 43.
+
+NEEDS TUTORIAL defines another VIEW, which takes a tutorial number.
+
+See VIEW-FILE-PAD, HELP.
+
+Available after NEEDS VIEW

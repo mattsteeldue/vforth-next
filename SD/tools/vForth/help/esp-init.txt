@@ -1,0 +1,14 @@
+    ESP-INIT  -- r
+
+Selects the ESP8266 WiFi chip, at 115200 baud and with the CPU at 28 MHz
+(left on), and makes it ready for a program: no echo of the commands, no
+connection left open, one connection at a time. r is
+  0   ready
+  1   the chip refused a command
+  3   no answer
+With 3 on CSpect: UARTReplacement.dll must not be in its directory.
+Not needed before ESP, the terminal, which selects the chip by itself.
+
+See ESP-ASK, ESP-LINE.
+Available after NEEDS ESP
+

@@ -1,0 +1,12 @@
+    TUTORIAL  n --
+
+Loads and runs the tutorial number n. NEEDS TUTORIAL also gives:
+  n VIEW      show the source of tutorial n
+  n FILENAME  -- a  its file name, zero-terminated, in PAD
+  TUTORIALS   list them all ([EDIT] pauses, [BREAK] stops)
+
+    3 TUTORIAL
+
+Note that it replaces the VIEW that takes a file name.
+
+Available after NEEDS TUTORIAL

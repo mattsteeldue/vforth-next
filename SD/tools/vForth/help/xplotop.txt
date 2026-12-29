@@ -1,0 +1,9 @@
+    XPLOTOP  b1 b2 -- b3
+
+DEFERred word: how XPLOT combines the pixel pattern b1 with the
+screen byte b2 in the modes that hold 8 pixels in a byte.
+The default is L0-XOR, which inverts the pixel.
+
+See XPLOT, PLOTOP, IS.
+
+Available after NEEDS GRAPHICS or NEEDS XPLOTOP

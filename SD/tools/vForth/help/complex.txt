@@ -1,0 +1,17 @@
+    COMPLEX  --
+
+Complex numbers as two FIXED88 cells, magnitude and angle in
+radians ( m a ), angle on top. COMPLEX is a MARKER, it removes the
+library.
+  C-ZERO  C-ONE  C-I               constants
+  C*  C/                           product and quotient
+  C-CONJ  C-NEGATE  C-INV          conjugate, opposite, reciprocal
+  C-SQUARE  C-SQRT                 square and square root
+  C-MAG  C-ANG  C-ABS              the parts
+  C>XY   m a -- x y                to cartesian form
+XY>C and C+ are not available: they need ATAN2, which is not
+defined, and the loading stops there with a message.
+
+See FIXED88.
+
+Available after NEEDS COMPLEX

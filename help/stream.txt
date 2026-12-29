@@ -1,0 +1,17 @@
+    STREAM  --
+
+NextZXOS streams, as OPEN #, CLOSE # and INKEY$ # of NextBASIC:
+  OPEN#   a n s -- ior   open stream s on the channel a n
+  CLOSE#  s -- ior       close stream s
+  INKEY#  s -- c ior     read a byte, without waiting
+ior is 0 for OK, else the BASIC report code minus one; INKEY# gives
+-1 when there is no byte yet. STREAM itself does nothing.
+
+    S" o>c:/test.txt" 4 OPEN# .
+    : TEST 4 SELECT ." Hello" CR VIDEO ;
+    TEST 4 CLOSE# .
+
+SELECT only an open stream: otherwise you fall back to BASIC.
+NO-STREAM removes the module. Tutorial 070.
+
+Available after NEEDS STREAM

@@ -1,0 +1,10 @@
+    VIEW-FILE-PAD  --
+
+Shows the text file whose zero-terminated name is in PAD, in
+characters 6 pixels wide. [BREAK] stops the listing.
+It is the part shared by HELP and VIEW, and it reads the file
+through BLOCK 1.
+
+    PAD" readme.txt" VIEW-FILE-PAD
+
+Available after NEEDS VIEW-FILE-PAD

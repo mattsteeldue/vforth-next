@@ -1,0 +1,12 @@
+    SET-FENCE  xt --
+
+Protects from FORGET the words defined before xt, by writing FENCE
+and the start-up values of the origin area: after a COLD start those
+words are still there, while xt and the later ones are gone.
+It cannot be undone: use with care.
+
+    ' cccc SET-FENCE
+
+See FENCE, FORGET, COLD.
+
+Available after NEEDS SET-FENCE

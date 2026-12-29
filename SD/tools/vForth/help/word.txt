@@ -1,4 +1,4 @@
-     WORD    c -- a
+    WORD    c -- a
 
 Read from input stream up to a delimiter c
 Store a counted-string at HERE.

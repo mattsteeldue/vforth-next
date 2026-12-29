@@ -1,0 +1,11 @@
+    UART-SYS  -- a
+
+Constants and variables of the UART library. The ones to tune:
+  UART-1ST-TIMEOUT  wait for the first byte, 50000 (about 1 s)
+  UART-2ND-TIMEOUT  silence that ends a reply, 12500 (about 250 ms)
+  UART-CHUNK-LEN    most bytes read in one go, 8192
+50 units are about 1 ms at 28 MHz. Also the ports, UART-RX-PORT
+UART-TX-PORT UART-CT-PORT UART-FW-PORT, and the buffer UART-BUFF at
+$E000. UART-SYS itself is only the name that NEEDS looks for.
+
+Available after NEEDS UART-SYS (or NEEDS UART)

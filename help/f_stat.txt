@@ -1,0 +1,14 @@
+    F_STAT  a1 a2 -- f
+
+Reads the details of a file that is not open. a1 is its name, zero
+terminated, a2 a buffer of 11 bytes. Leaves 0 on success.
+The buffer receives:
+  +0  2 bytes  '*' and $81
+  +2  1 byte   attributes, MS-DOS format
+  +3  2 bytes  time, for .FAT-TIME
+  +5  2 bytes  date, for .FAT-DATE
+  +7  4 bytes  size in bytes, low cell first
+
+For an open file use F_FSTAT.
+
+Available after NEEDS F_STAT

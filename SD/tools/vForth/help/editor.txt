@@ -1,0 +1,17 @@
+    EDITOR  --
+
+Vocabulary of the line editor, for the current Screen. Lines go from
+0 to 15 and pass through PAD. Type EDITOR first, then:
+  n P text~   put text on line n, up to the ~
+  n H         hold line n in PAD
+  n D         delete line n, keeping it in PAD
+  n E         blank line n
+  n S         shift the lines from n down, leaving n blank
+  n RE        replace line n with PAD
+  n INS       insert PAD at line n
+These are in FORTH and need no EDITOR:
+  L  list the Screen     N  next one     B  previous one
+  NN index the next 20   BB the previous 20
+FLUSH writes the changes. EDIT is the full-screen editor.
+
+Available after NEEDS EDITOR

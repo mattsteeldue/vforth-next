@@ -1,0 +1,16 @@
+    UDG+  c1 -- c2
+
+Turns a letter from A to U into the code of its UDG, 144 to 164.
+NEEDS UDG+ also loads:
+  [UDG] A  in a definition, compile the UDG code of A
+  UDG@     c -- a    address of the 8 bytes of the UDG
+  .UDG     c --      print its pattern and its bytes
+  UDGS     --        print them all
+  UDGIZE   a --      convert the letters of a counted string
+  GTYPE    a n --    TYPE for strings with UDG codes
+
+    CHAR A UDG+ EMITC
+
+See EMITC. Tutorial 071.
+
+Available after NEEDS UDG+

@@ -1,0 +1,10 @@
+    IDE_PATH  a b -- f
+
+Works on the directory path at a, which ends with a $FF byte, through
+the NextZXOS call IDE_PATH ($01B1). f is 0 on success. b selects:
+  0 change to it   1 get the current one
+  2 create it      3 delete it
+Normally use CD, PWD, MAKEDIR and REMOVEDIR, built on it.
+NO-IDE_PATH removes the module.
+
+Available after NEEDS IDE_PATH

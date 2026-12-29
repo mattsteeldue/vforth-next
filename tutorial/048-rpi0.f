@@ -26,6 +26,7 @@ CR
 
 NEEDS RPi0
 NEEDS S"
+NEEDS SPEED!            \ for the # 3 SPEED! example below
 
 \ ===========================================================================
 \ 1. Hardware setup
@@ -176,11 +177,12 @@ NEEDS S"
 \
 \ UART-BUFF  $E000   receive buffer at MMU7 (page 1 by default)
 \ UART-CHUNK-LEN     variable: max bytes per burst read (8192)
-\ UART-1ST-TIMEOUT   variable: first byte timeout (50000 ~= 200ms)
-\ UART-2ND-TIMEOUT   variable: subsequent byte timeout (~40ms)
+\ UART-1ST-TIMEOUT   variable: first byte timeout (50000, about 1 s)
+\ UART-2ND-TIMEOUT   variable: subsequent bytes (12500, about 250 ms)
 \
-\ Adjust timeouts for slow RPi0 responses:
-\   100000 UART-1ST-TIMEOUT !   \ 400 ms first byte
+\ One unit is 20.2 us at 28 MHz, about 50 units per ms. The variable is one
+\ cell, so 65535 is the most it can hold. For slow RPi0 responses:
+\   65535 UART-1ST-TIMEOUT !    \ about 1.3 s for the first byte
 
 \ ===========================================================================
 \ 8. Simple tests (requires NEEDS TESTING)

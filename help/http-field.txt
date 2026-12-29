@@ -1,0 +1,9 @@
+    HTTP-FIELD  a n -- a2 n2 1 | 0
+
+Looks for the header named a n, such as Content-Type, in the answer kept
+by HTTP-GET, and gives its value as the text a2 n2, or 0 if there is none.
+Upper and lower case are the same. The text is good until the next use of
+HTTP-FIELD. After it HTTP-READ starts from the beginning of the body.
+
+See HTTP-GET, HTTP-READ.
+Available after NEEDS HTTP

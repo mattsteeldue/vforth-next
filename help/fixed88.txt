@@ -1,0 +1,20 @@
+    FIXED88  --
+
+Fixed-point numbers in one cell, 8 bits of integer and 8 of fraction:
+1.0 is 256, range -128 to 127.99. FIXED88 is a MARKER, it removes
+the library.
+  1.5 D>FP      a number with its decimal point, to fixed
+  >FP  FP>INT  FP>ROUND   from and to integers
+  FP+  FP-  FP*  FP/  FP-SQUARE  FP-SQRT  FP-AVERAGE  N/D>FP
+  FP.           print with 2 decimals
+  FSIN FCOS FTAN FASIN FACOS FATAN   angles in radians
+  FP-DEG>RAD  FP-RAD>DEG  NORMALIZE-ANGLE  *PI  /PI
+  VEC2-ADD  VEC2-DOT  VEC2-LEN  VEC2-NORMALIZE  FP-DIST
+  C>F  F>C      Celsius and Fahrenheit
+  FP-1.0  FP-0.5  FP-PI  FP-2PI  FP-PI/2  FP-E   constants
+FP>INT and FP>ROUND are right only for positive numbers.
+Same names as some words of FLOATING: do not load both.
+
+    1.5 D>FP 2.25 D>FP FP* FP.
+
+Available after NEEDS FIXED88

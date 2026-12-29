@@ -1,0 +1,8 @@
+    USED-BY  xt --
+
+Debugging tool: prints every address, in the dictionary and from S0
+to the top of memory, whose cell holds xt.
+
+    ' DUP USED-BY
+
+Available after NEEDS USED-BY

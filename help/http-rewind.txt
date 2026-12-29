@@ -1,0 +1,6 @@
+    HTTP-REWIND  --
+
+The next HTTP-READ starts again from the beginning of the body.
+
+See HTTP-READ.
+Available after NEEDS HTTP

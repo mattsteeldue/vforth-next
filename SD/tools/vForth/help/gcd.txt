@@ -1,0 +1,7 @@
+    GCD  n1 n2 -- n3
+
+Greatest common divisor of n1 and n2.
+
+    12 18 GCD .     prints 6
+
+Available after NEEDS GCD

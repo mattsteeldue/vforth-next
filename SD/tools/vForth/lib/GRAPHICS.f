@@ -31,6 +31,16 @@ NEEDS .PERM
     NOOP
 ;
 
+\ This file already holds everything lib/GRAPHICS-COMMON.f defines.
+\ The guard word below says so to NEEDS: without it a later NEEDS PAINT
+\ (or NEEDS LAYERxx-GRAPHICS) loads the common part again, and its new,
+\ still unresolved DEFERs hide the working PLOT, POINT and EDGE of
+\ this file: PLOT then draws nothing (found on MAME, 2026-11-14).
+\ It comes after GRAPHICS so that FORGET GRAPHICS removes it too.
+: GRAPHICS-COMMON
+    NOOP
+;
+
 BASE @
 
 \ ____________________________________________________________________
@@ -902,6 +912,10 @@ DECIMAL
 \ this allows FORGET GRAPHICS to remove this whole package
 
 ' FGRAPHICS ' GRAPHICS >BODY !
+
+\ here the common part cannot be removed alone: 0 GRAPHICS-COMMON
+\ unloads the whole package, exactly as 0 GRAPHICS does
+' FGRAPHICS ' GRAPHICS-COMMON >BODY !
 
 
 

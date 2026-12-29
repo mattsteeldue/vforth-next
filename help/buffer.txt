@@ -1,3 +1,18 @@
     BUFFER  n -- a
 
-Get buffer address for block n.
+Get the address a of a 512-byte buffer and give it to block n. The disk
+is not read: use BLOCK for that. If the buffer taken held a block marked
+by UPDATE, that block is written to disk first.
+
+BUFFER does not look whether block n is already in memory: each call takes
+the next buffer in turn, skipping the one that holds BLOCK 1.
+
+Hence a trick: 0 BUFFER lends 512 bytes of temporary memory below $E000,
+handy to carry data from the heap to video memory. Block 0 is not in the
+file, so no real block is hidden, and each call gives another buffer:
+    0 BUFFER CONSTANT ROOM1
+    0 BUFFER CONSTANT ROOM2
+
+It is only a loan: there are #BUFF buffers in all, and BLOCK, LOAD, INCLUDE
+and FLUSH take them back in turn. Never use UPDATE on such a buffer.
+See also: BLOCK UPDATE FLUSH EMPTY-BUFFERS

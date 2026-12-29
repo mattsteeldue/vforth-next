@@ -1,0 +1,8 @@
+    .FREE-SIZE  --
+
+Prints the free space of the default drive in K, M or G, whichever
+fits best, with one decimal digit. Prints nothing on error.
+
+See F_GETFREE.
+
+Available after NEEDS .FREE-SIZE

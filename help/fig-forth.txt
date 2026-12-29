@@ -1,0 +1,10 @@
+    FIG-FORTH  --
+
+Makes old fig-Forth sources easier to load. NEEDS FIG-FORTH redefines:
+  VARIABLE  n --     takes the initial value from the stack
+  SP!       --       clears the stack, without an address
+and adds
+  MINUS     n -- -n  the old name of NEGATE
+FIG-FORTH itself does nothing. FORGET FIG-FORTH goes back.
+
+Available after NEEDS FIG-FORTH

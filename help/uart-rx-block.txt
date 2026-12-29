@@ -1,0 +1,8 @@
+    UART-RX-BLOCK  a n1 -- n2
+
+Copies to address a the bytes already waiting in the receive buffer of the
+selected UART, n1 at most. n2 is how many they were. It never waits, and
+it takes bytes of any value, $00 included.
+
+See UART-RX-BYTE.
+Available after NEEDS UART-RX-BLOCK
