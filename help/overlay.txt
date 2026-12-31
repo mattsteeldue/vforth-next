@@ -1,0 +1,20 @@
+    OVERLAY  --
+
+Used in the form  OVERLAY cccc : takes an 8K page of RAM and compiles there,
+at $C000 on MMU6, until END-OVERLAY. The names go in a new vocabulary cccc.
+It leaves the normal dictionary free: use it for the big modules of a program.
+    OVERLAY RULES
+      INCLUDE rules.f
+    END-OVERLAY
+    EXPORT STRIKE
+    FORTH
+Only exported words are seen from outside. What must stay out: interrupt
+routines, words made with DOES> for others, the address of anything private.
+Load FLOATING, ASSEMBLER, INTERRUPTS, STREAM before, outside.
+A word that maps its own page on MMU6 is called through MMU6-EXECUTE.
+At most 8 overlays, 8K each. Errors: 2 no room, 17 one is already open,
+40 no page free. After an error give OVERLAY-ABORT and load it again.
+
+NEEDS OVERLAY moves the system below $C000: early, while there is room.
+See END-OVERLAY EXPORT .OVERLAYS OVERLAY-DONE NO-OVERLAY SYSTEM-DOWN
+Available after NEEDS OVERLAY

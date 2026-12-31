@@ -1,0 +1,13 @@
+    SYSTEM-DOWN  --
+
+Same as  $C000 SYSTEM-RELOCATE : stacks, user variables and block buffers go
+below $C000. MMU6, from $C000 to $DFFF, is left free: any 8K page can be put
+there with  n $56 REG!  and used together with the one on MMU7.
+Printing on a stream attached to a file puts page 0 back there; in .vforth any
+printing puts page $2A back, on the screen too.
+After NEEDS OVERLAY it can't be loaded, error 18: the window is already there.
+Once the system has moved, a MARKER put before NEEDS SYSTEM-DOWN can be run to
+have its dictionary back.
+
+See SYSTEM-UP, SYSTEM-RELOCATE, OVERLAY.
+Available after NEEDS SYSTEM-DOWN

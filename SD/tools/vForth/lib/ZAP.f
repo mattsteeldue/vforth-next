@@ -381,7 +381,11 @@ VARIABLE ZAP-D
 ;
 
 
+\ The image is saved from R0 up to a fixed $E000: after SYSTEM-DOWN (and
+\ NEEDS OVERLAY) that is wrong, and the pages of the overlays would be
+\ left out. #17 Can't be executed.
 : ZAP ( -- cccc )
+    LIMIT @ $E000 - 17 ?ERROR
     '                       \ xt
     DUP ZAP-LIMIT U< 0= 67 ?ERROR
     ?PATCHED 14 ?ERROR

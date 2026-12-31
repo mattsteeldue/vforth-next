@@ -1,0 +1,12 @@
+    END-OVERLAY  --
+
+Closes the overlay opened by OVERLAY: compilation goes back to the normal
+dictionary. EXPORT the words needed outside right after it, then give FORTH:
+until then the private words are still found, but their page is not there any
+more: running one, or a word compiled with one, crashes the system.
+Error 17 when no overlay is open. Error 2 when the overlay is over 8K: avoid
+it at all costs, names in the heap have been overwritten and COLD does not
+repair them. Load vForth again from BASIC and split the module.
+
+See OVERLAY, EXPORT.
+Available after NEEDS OVERLAY

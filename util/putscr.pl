@@ -4,96 +4,124 @@
 
  putscr.pl
 
- Small utility to put into !Blocks-64.bin a specific 1K Screen 
+ Small utility to put into !Blocks-64.bin one or more 1K Screens 
  using a suitable text file (one Screen is two Blocks).
  
  This is the reverse operation performed by blocks2txt.pl script
  
  For example: 
  
-    perl  putscr.pl  Messages.txt  !Blocks-64.bin  4
+    perl  putscr.pl  Standard_Messages.txt  !Blocks-64.bin
     
- restores the blocks that contain the standard messages.
+ restores the Screens that contain the standard messages: each one goes
+ where its own "Scr# n" heading says, that is Screens 2 to 8.
+
+ An optional third parameter moves the text elsewhere: the headings are
+ then ignored, the first Screen of the text goes to Screen n, the second
+ one to n+1 and so on. For example
+
+    perl  putscr.pl  my-screen.txt  !Blocks-64.bin  12
+
+ DO NOT give the number 4 with Standard_Messages.txt, as this page used to
+ say. It was harmless while that file began with Screen 4. It now begins
+ with Screen 2 (the negative messages, -31 to -1), so a 4 would shift all
+ the messages by two Screens and overwrite Screens 9 and 10 as well.
+
+ The whole text is checked before anything is written: on any error the
+ block file is left untouched.
 
 =cut
 
 use strict ;
+use warnings ;
 
 my $source_filename  = shift ;
 my $block_filename = shift ;
-my $desc_screen_number = shift || 0 ;
+my $desc_screen_number = shift || 0 ;   # :dbolli:20210414 destination Screen
 
 die "Usage: $0 <source> <block-file> [n]\n" if not $block_filename;
+die "Wrong Screen number $desc_screen_number\n" if $desc_screen_number !~ /^\d+$/ ;
 
-my $screen_number = 0 ;
-my @screen_data   = () ;
-my $line_number   = 0 ;
-my $binary_content ;
+# -s is the size in bytes. The file must never change size: vForth finds a
+# BLOCK by its position only.
+my $block_size = -s $block_filename ;
+die "$block_filename not found.\n" if not $block_size ;
 
-open( G, '<', $block_filename )|| die "$block_filename not found.\n" ;
-sysread( G, $binary_content, 16 * 1024 * 1024 ) ;
-close G ;
+# ---- First pass: read and check the text, write nothing ----
 
-open( F, '<', $source_filename )|| die "$block_filename not found.\n" ;
+my @screens     = () ;      # list of [ heading number, destination, 1K text ]
+my $heading     = undef ;   # Screen being read, undef between two Screens
+my @screen_data = () ;      # its lines so far
+
+open( F, '<', $source_filename )|| die "$source_filename not found.\n" ;
 while( my $line = <F> ) {
-	set_screen_number( $desc_screen_number ) if ( 0 == $screen_number && $desc_screen_number != 0 && $line =~ /Screen#\s(\d{1,4})/ ); 		# :dbolli:20210414 17:21:21 Added to use $desc_screen_number param if specified
-	set_screen_number( $desc_screen_number ) if ( 0 == $screen_number && $desc_screen_number != 0 && $line =~ /Scr#\s(\d{1,4})/ ); 		# :dbolli:20210414 17:21:21 Added to use $desc_screen_number param if specified
-    set_screen_number( $1 ) if ( 0 == $screen_number && $line =~ /Screen#\s(\d{1,4})/ ) ;
-    set_screen_number( $1 ) if ( 0 == $screen_number && $line =~ /Scr#\s(\d{1,4})/ ) ;
-    if ( $line =~ /^\s{1,2}(\d{1,2})\s?(.{1,64})/ ){
+    # chomp would leave the CR of a text saved with Windows line endings,
+    # and the CR would end up inside the Screen
+    $line =~ s/[\r\n]+$// ;
+
+    # \d+ and not \d{1,4}: Screens go up to 16383, and four digits only 
+    # would take "Scr# 10004" for Screen 1000
+    if ( $line =~ /^\s*(?:Screen|Scr)#\s*(\d+)/ ) {
         my $num = $1 ;
-        my $str = $2 ;
-        warn "Wrong line number $1\n" if $num != $line_number or $num > 15 or $num < 0 ;
-        push @screen_data, $str ;
-        $line_number++ ;
+        check_complete() ;
+        $heading     = $num ;
+        @screen_data = () ;
     }
-    if ( 16 == $line_number ) {
-        # put_screen( $screen_number ) ;
-        set_screen_number( 0 ) if ( $desc_screen_number == 0 );		# :dbolli:20210414 17:21:21 Added if ( $desc_screen_number == 0 )
-        set_screen_number( $screen_number + 1 ) if ( $desc_screen_number != 0 );		# :dbolli:20210414 17:21:21 Added
-        $line_number = 0 ;
+    # {0,64} and not {1,64}: an empty line may have lost the space after its
+    # number, many editors remove trailing spaces
+    elsif ( defined $heading && $line =~ /^\s{1,2}(\d{1,2})\s?(.{0,64})/ ) {
+        my ( $num, $str ) = ( $1, $2 ) ;
+        die "Screen# $heading: found line $num instead of " . @screen_data 
+          . " at line $. of $source_filename. Nothing written.\n" 
+            if $num != @screen_data ;
+        push @screen_data, $str ;
+        if ( 16 == @screen_data ) {
+            add_screen() ;
+            $heading = undef ;      # ignore anything up to the next heading
+        }
     }
 }
-put_screen( $screen_number ) if scalar @screen_data ;
-
+check_complete() ;
 close F ;
 
-open( G, '>', $block_filename )|| die "cannot write $block_filename\n" ;
-syswrite G, $binary_content ;
-close G ;
+die "No Screen found in $source_filename. Nothing written.\n" if not @screens ;
 
-sub set_screen_number {
-    put_screen( $screen_number ) ;
-    $screen_number = shift ;
-    @screen_data = () ;
+# ---- Second pass: write only the Screens found ----
+
+# '+<' opens for update without emptying the file, as '>' would do: the
+# other Screens are never at risk. binmode: no line-ending translation.
+open( G, '+<', $block_filename )|| die "cannot write $block_filename\n" ;
+binmode G ;
+foreach my $s ( @screens ) {
+    my ( $from, $num, $str ) = @$s ;
+    seek( G, screen_offset( $num ), 0 )|| die "seek error on $block_filename\n" ;
+    print G $str or die "write error on $block_filename\n" ;
+    print "Screen# $num" . ( $from != $num ? "  (was $from in the text)" : '' ) . "\n" ;
 }
-
-
-sub put_screen {
-    my $num = shift || 0 ;
-    return if $num < 1;
-    my $init_len = length( $binary_content ) ;
-    my $str = ' ' x 1024 ;
-    for ( my $i = 0; $i < 16; $i++ ) {
-        substr( $str, 64 * $i, length( $screen_data[$i] ) ) = $screen_data[$i] ;
-    }
-    substr( $binary_content, 1024 * $num - 512, 1024 ) = $str ;
-    my $final_len = length( $binary_content ) ;
-    if ( $final_len != $init_len ) {
-        1;
-    }
-    print "Screen# $num\n" ;
-    # print length( $binary_content ) . " , " . length( $str ) . "\n" ;
-    1;
-}
-
-
-
+close( G )|| die "write error on $block_filename\n" ;
 
 print qq[File "$block_filename" re-written\n] ;
-1;
-
-# c:\Zx\Forth\F15\version\20210228\chomp.f  c:\Zx\Forth\F15\version\20210228\!Blocks-64.bin
 
 
+# Position of a Screen in the file. The -512 is there because BLOCK 0 is not 
+# stored: the file begins with BLOCK 1, and Screen n is BLOCKs 2n and 2n+1.
+sub screen_offset {
+    my $num = shift ;
+    return 1024 * $num - 512 ;
+}
 
+
+# A heading, or the end of the text, came before the 16th line.
+sub check_complete {
+    die "Screen# $heading: only " . @screen_data 
+      . " lines instead of 16. Nothing written.\n" if defined $heading ;
+}
+
+
+sub add_screen {
+    my $num = $desc_screen_number ? $desc_screen_number + @screens : $heading ;
+    die "Screen# $num is outside $block_filename. Nothing written.\n" 
+        if $num < 1 or screen_offset( $num ) + 1024 > $block_size ;
+    # A64 = 64 bytes, padded with spaces: a Screen has no line endings
+    push @screens, [ $heading, $num, pack( '(A64)16', @screen_data ) ] ;
+}

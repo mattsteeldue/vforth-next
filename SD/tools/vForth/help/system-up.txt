@@ -1,0 +1,8 @@
+    SYSTEM-UP  --
+
+Same as  $E000 SYSTEM-RELOCATE : undoes SYSTEM-DOWN. The page of vForth must
+be on MMU6 again:  0 $56 REG!  ($2A in .vforth). Error 17 if it is not.
+After NEEDS OVERLAY it can't be loaded, error 18: give NO-OVERLAY first.
+
+See SYSTEM-DOWN, SYSTEM-RELOCATE.
+Available after NEEDS SYSTEM-UP

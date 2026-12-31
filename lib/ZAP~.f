@@ -176,7 +176,9 @@ CREATE NEX-SAVED 16 ALLOT
 \ Given a xt, create or overwrite "filename.nex"
 \ the patch, the stub and WARNING at 0 last for the bank writes alone:
 \ no error can be raised meanwhile
+\ not after SYSTEM-DOWN, as ZAP: #17 Can't be executed
 : ZAP" ( xt -- cccc )
+    LIMIT @ $E000 - 17 ?ERROR
     DUP ZAP-LIMIT U< 0= 67 ?ERROR
     ?PATCHED 14 ?ERROR
     [CHAR] " WORD COUNT         \ xt a n

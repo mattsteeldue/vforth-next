@@ -1046,3 +1046,18 @@ of test/HTTP-FILE.f and test/TCP-BIG.f; chomp-maze.py, to check and draw the
 mazes of chomp-chomp. The source of .paint is in project/dot_PAINT.
 Manual: new sections 3.5.4 "BASIC lines and dot-commands" and 3.17 "WiFi and
 the Internet"; the list of the tutorials now goes up to 075.
+
+
+\ build 20261231
+Core unchanged apart from the build date.
+NEEDS OVERLAY (lib/OVERLAY.f): the big modules of a program compiled in 8K
+pages of their own, up to 8, that run at $C000 on MMU6. OVERLAY END-OVERLAY
+EXPORT .OVERLAYS OVERLAY-ABORT OVERLAY-DONE NO-OVERLAY MMU6-EXECUTE, in both
+variants. test/OVERLAY-TESTS.f.
+NEEDS SYSTEM-DOWN, SYSTEM-UP, SYSTEM-RELOCATE: move stacks, user variables and
+block buffers below $C000 and back, to leave MMU6 free.
+CATCH and STREAM know of the overlays. ZAP and ZAP" refuse to work, with
+message #17, after NEEDS OVERLAY or SYSTEM-DOWN: they would not save the pages.
+Tutorial 076: overlays step by step. Tutorial 028: new section on 0 BUFFER as
+temporary memory.
+Manual: new section 3.18 "Overlays: code in 8K pages".

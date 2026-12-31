@@ -65,8 +65,9 @@ NEEDS [']
 \ The effects come from games of other authors: they are not covered by
 \ the license of vForth, see tutorial/afx/README.txt.
 \
-\ Why six?  vForth keeps exactly six block BUFFERs in RAM, and the player
-\ reads effect data straight out of them -- see the caveat in section 7.
+\ Why six?  vForth keeps seven block BUFFERs in RAM, but the one that holds
+\ BLOCK 1 is never given to another block: six are left.  The player reads
+\ effect data straight out of them -- see the caveat in section 7.
 
 4402 CONSTANT SFX-BANK      \ first block of the six-effect bank
 
@@ -176,7 +177,8 @@ PAD" tutorial/afx/zxgames/exolon_5.afx"        4407 LOAD2BLOCK  .PAD CR
 \     machine crashes at the very next frame.  No error is raised first.
 \
 \ (b) Six voices, six BUFFERs.  Each descriptor points INTO a block
-\     buffer, and vForth has exactly six of them.  Touching other blocks
+\     buffer, and vForth has exactly six of them to give: the seventh
+\     is kept for BLOCK 1.  Touching other blocks
 \     (LIST, LOAD, EDIT...) while voices play can recycle a buffer that
 \     a voice is still reading -- the player then feeds garbage to the
 \     AY.  Keep the bank within six blocks and avoid heavy block traffic

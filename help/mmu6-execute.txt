@@ -1,0 +1,11 @@
+    MMU6-EXECUTE  xt --
+
+Runs xt, then maps the page of the current overlay on MMU6 again. For a word
+of the normal dictionary, made of Forth words, that maps a page of its own on
+MMU6: called directly from an overlay it would lose it at the next step.
+    : PEEK ( page -- n )  $56 REG!  $C000 @ ;
+    ['] PEEK MMU6-EXECUTE
+Printing does not need it, not even on a stream attached to a file.
+
+See OVERLAY.
+Available after NEEDS OVERLAY

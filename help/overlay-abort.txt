@@ -1,0 +1,8 @@
+    OVERLAY-ABORT  --
+
+After an error while an overlay was being compiled: puts dictionary, heap,
+vocabularies and pages back as they were before OVERLAY. Correct the source
+and load it again. Error 17 when no overlay is open.
+
+See OVERLAY.
+Available after NEEDS OVERLAY

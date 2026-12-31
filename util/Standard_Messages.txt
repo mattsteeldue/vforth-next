@@ -1,3 +1,39 @@
+Scr# 2 
+  0 ( Error messages    from -31 to -17 )
+  1 was not defined by CREATE.
+  2 Obsolescent feature.
+  3 Compiler nesting.
+  4 User interrupt.
+  5 Invalid recursion.
+  6 Loop parameters unavailable.
+  7 Return stack imbalance.
+  8 Invalid numeric argument.
+  9 Address alignment exception.
+ 10 Control structure mismatch.
+ 11 Unsupported operation.
+ 12 Write to a read-only location.
+ 13 Definition name too long.
+ 14 Parsed string overflow.
+ 15 Pictured numeric output string overflow.
+
+Scr# 3 
+  0 ( Error messages    from -15 to -1  )
+  1 Invalid FORGET.
+  2 is a compile-only word.
+  3 is undefined.
+  4 Argument type mismatch.
+  5 Result out of range.
+  6 Division by zero.
+  7 Invalid memory address.
+  8 Dictionary full.
+  9 DO loops nested too deeply.
+ 10 Return stack is empty.
+ 11 Return stack full.
+ 12 Stack is empty.
+ 13 Stack full.
+ 14 Aborted with message.
+ 15 Aborted.
+
 Scr# 4 
   0 is undefined.
   1 Stack is empty.
@@ -54,13 +90,31 @@ Scr# 6
 
 Scr# 7 
   0 ( Error messages    from #49 to #63 )
-  1 \ Test suite errors.
+  1 Test suite errors.
   2 Incorrect result.
   3 Wrong number of results.
   4 Cell number before '->' does not match ...}T spec.
   5 Cell number before AND after '->' does not match.
   6 Cell number after '->' below ...}T does not match.
   7 
+  8 Real-Time-Clock module not present.
+  9 LOCALS: bad count.
+ 10 LOCALS: no scope declared.
+ 11 LOCALS: scope not adjacent.
+ 12 LOCALS: misplaced { or }.
+ 13 
+ 14 
+ 15 Abort.
+
+Scr# 8 
+  0 ( Error messages    from #65 to #79 )
+  1 Microdrive full.
+  2 Not a program.
+  3 defined after NEEDS ZAP.
+  4 NextBASIC report.
+  5 Needs NextZXOS 2.01 or later.
+  6 No dot-commands in .vforth.
+  7 Dot-command error.
   8 
   9 
  10 
@@ -68,4 +122,4 @@ Scr# 7
  12 
  13 
  14 
- 15 Abort.
+ 15 msg #79

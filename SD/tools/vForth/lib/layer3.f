@@ -2,7 +2,7 @@
 \ layer3.f
 \ ______________________________________________________________________ 
 \
-\ v-Forth 1.8 - NextZXOS version - build 2026-04-19
+\ v-Forth 1.8 - NextZXOS version - build 2026-12-31
 \ MIT License (c) 1990-2026 Matteo Vitturi     
 \ ______________________________________________________________________ 
 
@@ -47,12 +47,13 @@ MARKER LAYER3
 \  byte 2  : value for NextREG $6F  (Tile Definitions Base)
 \  byte 3  : value for NextREG $6E  (Tilemap Base Address)
 \ -------------------------------------------------------------
-\ Creation syntax:  n6B n68 n6F n6E  TILE-MODE  <name>
-\ BASE registers are only written when n68 is non-zero
-\ (i.e. when ULA is suppressed = layer being enabled).
-\ TILE-OFF passes $00 $00 for n6F/n6E and they are never written.
+\ Creation syntax:  n6E n6F n68 n6B  TILE-MODE:  <name>
+\ The order is the reverse of the bytes above, because the first C, takes
+\ the value on top of the stack: n6B, given last, becomes byte 0.
+\ All four registers are always written, by TILE-OFF too: its $00 $00 for
+\ n6E and n6F do no harm, the tilemap is off and the next mode sets both.
 
-: TILE-MODE: ( n6B n68 n6F n6E -- )
+: TILE-MODE: ( n6E n6F n68 n6B -- )
     CREATE
         C,              \ byte 0 : $6B Tilemap Control
         C,              \ byte 1 : $68 ULA Control ($80 or 0)
@@ -65,7 +66,7 @@ MARKER LAYER3
         1+     C@   $6E REG!   \ Tilemap Base Address
 ;
 
-$00 $00 $00 %00000000 TILE-MODE:  TILE-OFF  \ layer disabled, no base writes
+$00 $00 $00 %00000000 TILE-MODE:  TILE-OFF  \ layer disabled, bases to 0
 $00 $06 $80 %10000001 TILE-MODE:  TILE-40   \ 40 col, defs at $4A00
 $00 $13 $80 %11001001 TILE-MODE:  TILE-80   \ 80 col, defs at $5400
 $00 $13 $80 %11101001 TILE-MODE:  TILE-TXT  \ 80 col text mode, defs at $5400
@@ -112,8 +113,8 @@ $00 $13 $80 %11101001 TILE-MODE:  TILE-TXT  \ 80 col text mode, defs at $5400
 \   reset for tilemap over ULA
 
 \ -- PFA layout --------------------------------------------------------
-\  byte  0    : number of SET-PAL pairs  ( n )
-\  byte  1    : extra-reg address for a trailing  0 REG!  ( 0 = none )
+\  byte  0    : extra-reg address for a trailing  0 REG!  ( 0 = none )
+\  byte  1    : number of SET-PAL pairs  ( n )
 \  bytes 2..  : n pairs of  colour C,  index C,
 \ ---------------------------------------------------------------------
 

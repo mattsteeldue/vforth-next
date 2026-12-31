@@ -1,0 +1,12 @@
+    SYSTEM-RELOCATE  a --
+
+Moves stacks, user variables and block buffers, while vForth runs, so that
+LIMIT becomes a. Dictionary and stack go on sharing one free zone; from a to
+$E000 the memory is free. COLD leaves the system where it is.
+Error 2 when less than 512 bytes would be left to the dictionary, 17 when a is
+over $E000, or over $C000 while MMU6 holds another page.
+After NEEDS OVERLAY it can't be loaded, error 18: give NO-OVERLAY first.
+Do not use it between a CATCH and its THROW. ZAP refuses to work afterwards.
+
+See SYSTEM-DOWN, SYSTEM-UP, LIMIT.
+Available after NEEDS SYSTEM-RELOCATE

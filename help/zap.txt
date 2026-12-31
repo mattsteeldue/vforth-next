@@ -7,7 +7,7 @@ BYE; any error ends in BYE too (WARNING is 0 in it, no block file). QUIT is not
 patched: a QUIT in the program stops at its ok prompt.
 NEEDS ZAP must come last: the image is the dictionary before it, ZAP excluded. A
 word defined later gives #67. The live session is left as it was: ZAP can be
-repeated.
+repeated. Error 17 after SYSTEM-DOWN or NEEDS OVERLAY.
 Loader: MERGE "Standard-Loader.bas", put the name in the DATA line 7990,
 GO TO 9999 to save cccc.bas next to the files. n SAVE-BANK (16-19) saves a data
 bank HP never reached.

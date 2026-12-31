@@ -30,8 +30,11 @@
 \ ROM, RAM bank 0 at $C000 and the stack between STKEND and RAMTOP.
 \ So the CODE words below run on BASIC's own stack (SP_Basic, at
 \ 8 +ORIGIN, saved when vForth started), with pages 0 and 1 on MMU6
-\ and MMU7, and put vForth's pages back before returning: MMU7 the
-\ heap page read on entry, MMU4-MMU6 4 5 0 (DOES) or $28 $29 $2A (DOT).
+\ and MMU7, and put vForth's pages back before returning: MMU6 and MMU7
+\ the pages read on entry, MMU4-MMU5 4 5 (DOES) or $28 $29 (DOT).
+\ MMU6 is not always vForth's own page: after SYSTEM-DOWN it is free for
+\ the user, and with lib/OVERLAY.f it may hold the very code that calls.
+\ This module itself must be below $C000, never inside an overlay.
 \ OPEN# and CLOSE# go through M_P3DOS ($94) with C=0 to the NextZXOS
 \ calls IDE_STREAM_OPEN ($0056) and IDE_STREAM_CLOSE ($0059), which
 \ answer with a code. INKEY# reads streams 0 and 1, the keyboard,
@@ -66,17 +69,32 @@ MARKER NO-STREAM
     0 $56 (STREAM-NR,)          \ nextreg $56, 0
     1 $57 (STREAM-NR,) ;        \ nextreg $57, 1
 
-\ di, vForth's pages back: MMU7 = A, MMU6-MMU4 of the variant
+\ the page found on MMU6, for (STREAM-FORTH,)
+VARIABLE STREAM-MMU6
+
+\ di, vForth's pages back: MMU7 = A, MMU6 as found by (STREAM-MMU7,),
+\ MMU5-MMU4 of the variant. A is lost.
 : (STREAM-FORTH,) ( -- )
     $F3 C,                      \ di
     $ED C, $92 C, $57 C,        \ nextreg $57, a
-    STREAM-DOT? IF  $2A $29 $28  ELSE  0 5 4  THEN
-    $54 (STREAM-NR,)  $55 (STREAM-NR,)  $56 (STREAM-NR,) ;
+    $3A C, STREAM-MMU6 ,        \ ld a, (STREAM-MMU6)
+    $ED C, $92 C, $56 C,        \ nextreg $56, a
+    STREAM-DOT? IF  $29 $28  ELSE  5 4  THEN
+    $54 (STREAM-NR,)  $55 (STREAM-NR,) ;
 
-\ A = page on MMU7 (the heap page), with interrupts disabled
+\ A = page on MMU7 (the heap page), with interrupts disabled; the page
+\ on MMU6 goes in STREAM-MMU6. To be used on entry, before
+\ (STREAM-BASIC,). A NextReg is read by writing its number to port
+\ $243B and reading $253B: only B changes between the two.
 : (STREAM-MMU7,) ( -- )
     $F3 C,                      \ di
     $01 C, $243B ,              \ ld bc, $243B
+    $3E C, $56 C,               \ ld a, $56
+    $ED C, $79 C,               \ out (c), a
+    $04 C,                      \ inc b
+    $ED C, $78 C,               \ in a, (c)
+    $32 C, STREAM-MMU6 ,        \ ld (STREAM-MMU6), a
+    $05 C,                      \ dec b
     $3E C, $57 C,               \ ld a, $57
     $ED C, $79 C,               \ out (c), a
     $04 C,                      \ inc b

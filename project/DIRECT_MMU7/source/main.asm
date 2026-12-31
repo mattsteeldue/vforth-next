@@ -5,7 +5,7 @@
 // 
 //  v-Forth 1.8 NextZXOS version 
 //  Basic Loader version
-//  build 20261229
+//  build 20261231
 // 
 //  Direct-Threaded version.
 // 

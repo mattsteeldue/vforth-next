@@ -1,0 +1,12 @@
+    EXPORT  --
+
+Used in the form  EXPORT cccc  after END-OVERLAY: makes cccc, a word of the
+overlay just closed, callable from anywhere. It is a small word of the normal
+dictionary that maps the page, runs the true one and maps the old page back;
+it costs about 21 us (about 590 T-states) a call at 28 MHz.
+An immediate word is no longer immediate once exported. Do not export a word
+that works on the Return Stack of its caller, such as one with R> DROP.
+Error 17 when cccc is not in the overlay just closed, or one is still open.
+
+See OVERLAY, END-OVERLAY.
+Available after NEEDS OVERLAY

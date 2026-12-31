@@ -80,6 +80,8 @@ CR
 \ about to overwrite the whole block (it skips the read).  Both return the
 \ address of a 512-byte RAM buffer.
 \
+\ BUFFER has a second use, as a loan of temporary memory: see section 10.
+\
 \ Example -- show the raw bytes of block 1 (system metadata):
 \   1 BLOCK 64 -TRAILING TYPE
 
@@ -216,7 +218,77 @@ CREATE NOTE$  ," ( tutorial 028 wrote here )"
     ." Wrote note to screen 10. Verify with: 10 LIST" CR ;
 
 \ ===========================================================================
-\ 10. Pitfalls (vForth, silent failures)
+\ 10. Borrowing a buffer: 0 BUFFER as temporary memory
+\ ===========================================================================
+\
+\ The buffers are also 512 bytes each of RAM that nobody uses while a
+\ program is not reading blocks.  0 BUFFER lends one of them:
+\
+\   0 BUFFER ( -- a )   512 bytes of temporary memory, below $E000
+\
+\ What makes it useful is WHERE it is.  The heap and the Layer 2 screen are
+\ both seen through the same window, MMU7 ($E000-$FFFF), one 8K page at a
+\ time: when one is there, the other is not.  To carry data from one to
+\ the other you need a stop outside the window.  An array made by CREATE
+\ and ALLOT would do, but it takes dictionary space for good.
+\
+\ Why block 0?  It is the only number with no block in the file.  With any
+\ other number, whoever asked for that block later would find your bytes
+\ in its place, since BLOCK looks in the buffers before reading the disk.
+\
+\ Each call takes the next buffer in turn, even for the same number: call
+\ it twice and you have two different rooms.  Keep the addresses.
+\
+\ The rules of the loan:
+\   * Never UPDATE.  It marks the buffer used last, perhaps this very one,
+\     and a marked buffer is written to the block file when it is reused.
+\   * It does not last.  BLOCK, LOAD, INCLUDE, NEEDS and FLUSH take the
+\     buffers back in turn.  Borrow when the program starts running, not
+\     while its source is loading, and do not use blocks in the meantime.
+\   * There are few.  #BUFF buffers in all (seven), and the one that holds
+\     BLOCK 1 is never lent: borrow six and the seventh request takes
+\     back the first room.
+\   * The room is not clean: it holds what was there before.
+\
+\ The demo carries a string from the heap to the first bytes of Layer 2,
+\ then reads it back into a second room to show that it arrived.  See
+\ tutorial 041 for MMU7!.
+
+NEEDS H"
+
+H" From the heap to Layer 2" CONSTANT CARGO  \ heap address, counted string
+
+VARIABLE ROOM1
+VARIABLE ROOM2
+
+: BORROW  ( -- )            \ at run time: INCLUDE is over by then
+    0 BUFFER ROOM1 !
+    0 BUFFER ROOM2 ! ;
+
+: L2-TOP  ( -- a )          \ first pixel of Layer 2, its page in MMU7
+    $12 REG@ 2* MMU7!       \ NextReg $12 counts 16K banks, MMU7! 8K pages
+    $E000 ;
+
+: CARRY-DEMO  ( -- )
+    BORROW
+    MMU7@ >R                             \ the page to put back at the end
+    CARGO FAR            ( a )           \ FAR brings the heap page to MMU7
+    ROOM1 @  OVER C@ 1+  CMOVE           \ heap -> room 1, length byte too
+    ROOM1 @ COUNT        ( a n )
+    L2-TOP SWAP CMOVE                    \ room 1 -> Layer 2; heap now hidden
+    L2-TOP  ROOM2 @  ROOM1 @ C@  CMOVE   \ Layer 2 -> room 2
+    R> MMU7!
+    CR ROOM2 @  ROOM1 @ C@  TYPE CR ;
+
+.( Try: CARRY-DEMO  to carry a string through a borrowed buffer.) CR
+
+\ Run it from the prompt:
+\   CARRY-DEMO    => From the heap to Layer 2
+\ In LAYER2 mode the string shows as a few coloured dots at the top left:
+\ each character is the colour of one pixel.
+
+\ ===========================================================================
+\ 11. Pitfalls (vForth, silent failures)
 \ ===========================================================================
 \
 \ * Structure across a block boundary: a single definition (e.g. a long
@@ -234,7 +306,7 @@ CREATE NOTE$  ," ( tutorial 028 wrote here )"
 \   They are different records -- keep the unit straight.
 
 \ ===========================================================================
-\ 11. Simple tests (requires NEEDS TESTING; geometry only -- no disk writes)
+\ 12. Simple tests (requires NEEDS TESTING; geometry only -- no disk writes)
 \ ===========================================================================
 \
 \ NEEDS TESTING  DECIMAL          \ lib/testing.f leaves BASE in HEX
@@ -243,3 +315,5 @@ CREATE NOTE$  ," ( tutorial 028 wrote here )"
 \ T{  C/L L/SCR *     ->  1024  }T
 \ T{  10 SCR>BLK      ->  20    }T
 \ T{  441 B/SCR /     ->  220   }T   \ block 441 lives in screen 220
+\ T{  BORROW  ROOM1 @ ROOM2 @ =  ->  0  }T   \ two calls, two rooms
+\ T{  ROOM1 @ $E000 U<  ROOM2 @ $E000 U<  ->  -1 -1  }T   \ below MMU7

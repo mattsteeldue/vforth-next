@@ -87,6 +87,9 @@ S" vForth"     \ allocate a string in Heap
 PAD SWAP CMOVE \ move it to PAD
 .( PAD contains: ) PAD 6 TYPE CR
 
+\ PAD moves with HERE and there is only one.  For 512 bytes that stay put
+\ for a while, borrow a block buffer with 0 BUFFER: tutorial 028, sec. 10.
+
 
 \ ===========================================================================
 \ 3. UNUSED -- free dictionary space
